@@ -1,5 +1,5 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612260955';
-import { h, icon } from './ui.js?v=202612260955';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261230';
+import { h, icon } from './ui.js?v=202612261230';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -145,7 +145,7 @@ function media(o, alt = '', spin = false) {
   const el = h('product-3d', { label: alt, spin });
   el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
   el.setAttribute('src', 'assets/models/' + id + '.glb');
-  viewer3d = viewer3d || import('./product-3d.js?v=202612260955').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612261230').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
   return el;
 }

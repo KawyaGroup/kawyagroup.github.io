@@ -3,9 +3,9 @@ import {
   MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport,
   safeImg, ID_RE, newId, model3d, modelPic, str, mapEmbed, safeMapLink, digits,
   getMedia,
-} from './data.js?v=202612260955';
-import { h } from './ui.js?v=202612260955';
-import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612260955';
+} from './data.js?v=202612261230';
+import { h } from './ui.js?v=202612261230';
+import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612261230';
 
 // Refuse to run inside a frame (clickjacking protection; GitHub Pages cannot send frame-ancestors headers).
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Admin cannot be framed'); }
@@ -193,6 +193,8 @@ async function processImage(file) {
   const bmp = await decode(file);
   return { t: encode(bmp, 520, 48000), full: encode(bmp, 1600, 880000), m: '', c: isCutout(bmp), label: '' };
 }
+// 3D models published with the site (assets/models/index.json)
+const models3d = () => fetch('assets/models/index.json', { cache: 'no-cache' }).then(r => r.json()).then(l => l.filter(m => m && ID_RE.test(m.id)).map(m => ({ id: m.id, name: str(m.name, 80) || m.id }))).catch(() => []);
 function imagesF(label, list, { max = 8, labels = false, hint = '', single = false, ai = false, models = false } = {}) {
   let arr = (list || []).filter(o => o && (o.t || o.m)).map(o => ({ ...o }));
   const box = h('div', { class: 'imgs' + (single ? ' round' : '') });
@@ -203,7 +205,7 @@ function imagesF(label, list, { max = 8, labels = false, hint = '', single = fal
   if (sel3d) {
     const fill = list => { sel3d.replaceChildren(h('option', { value: '' }, 'No 3D model (photo only)'), ...list.map(m => h('option', { value: m.id }, m.name))); sel3d.value = current3d(); };
     const had = current3d(); if (had) fill([{ id: had, name: had }]);
-    fetch('assets/models/index.json', { cache: 'no-cache' }).then(r => r.json()).then(l => fill(l.filter(m => m && ID_RE.test(m.id)).map(m => ({ id: m.id, name: str(m.name, 80) || m.id })))).catch(() => { /* list not available: photos still work */ });
+    models3d().then(l => { if (l.length) fill(l); });
     sel3d.addEventListener('change', () => { arr = arr.filter(o => !model3d(o)); if (sel3d.value) { arr.unshift(modelPic(sel3d.value)); arr = arr.slice(0, max); } draw(); markDirty(); });
   }
   const draw = () => {
@@ -441,6 +443,21 @@ function pOverview() {
     stat('home', D.items.filter(i => i.section === 'hardware').length, 'Hardware items', 'items', .08),
     stat('categories', D.categories.length, 'Categories', 'categories', .12),
   );
+  // 3D models that no product uses yet: add them all as products in one go
+  const box3d = h('div', { hidden: true }); g.append(box3d);
+  models3d().then(list => {
+    const used = new Set(D.items.flatMap(i => i.images.map(model3d))); const fresh = list.filter(m => !used.has(m.id)); if (!fresh.length) return;
+    box3d.replaceWith(wd('New 3D models', [h('p', { class: 'sub', style: { margin: '0 0 16px' } }, fresh.length + ' 3D model' + (fresh.length > 1 ? 's are' : ' is') + ' not used by any product yet: ' + fresh.slice(0, 4).map(m => m.name).join(', ') + (fresh.length > 4 ? '…' : '') + '. Add them as concrete items, then set the category and description of each one.'),
+      h('button', { class: 'b pri', onclick: async e => {
+        e.target.disabled = true;
+        try {
+          let order = Math.max(0, ...D.items.filter(i => i.section === 'concrete').map(i => i.order));
+          const add = fresh.map(m => ({ id: newId(), doc: itemDoc({ name: m.name, section: 'concrete', category: '', summary: '', description: '', specs: [], sls: false, badge: '', images: [modelPic(m.id)], visible: true, featured: false, hire: false, order: ++order }) }));
+          for (let i = 0; i < add.length; i += 20) await api.batch(add.slice(i, i + 20).map(x => ({ col: 'items', id: x.id, data: x.doc })));
+          D.items = D.items.concat(add.map(x => normItem({ ...x.doc, id: x.id }))); toast(add.length + ' products added.'); render();
+        } catch (x) { toast(errMsg(x), true); e.target.disabled = false; }
+      } }, 'Add ' + fresh.length + ' product' + (fresh.length > 1 ? 's' : ''))], 'wide'));
+  });
   const hidden = D.items.filter(i => !i.visible).length;
   g.append(wd('Quick actions', h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
     h('button', { class: 'b pri', onclick: () => { view = 'items'; shell(); setTimeout(() => editItem(null, 'concrete')); } }, '+ Add product'),
