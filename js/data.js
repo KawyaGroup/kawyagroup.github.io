@@ -2,7 +2,7 @@
 // - Firebase Firestore when js/firebase-config.js is filled in.
 // - "demo" mode on localhost when Firebase is not set up (data kept in this browser only, for testing).
 // - Built-in defaults otherwise.
-import { FIREBASE_CONFIG } from './firebase-config.js?v=202612261230';
+import { FIREBASE_CONFIG } from './firebase-config.js?v=202612261407';
 
 export const FB_VERSION = '10.12.2';
 export const fbReady = () => !!FIREBASE_CONFIG.apiKey && !String(FIREBASE_CONFIG.apiKey).startsWith('PASTE');
@@ -197,12 +197,20 @@ export function normTransport(t = {}) {
 export function normCategory(c) {
   return { id: str(c.id, 40), name: str(c.name, 60), section: SECTIONS.includes(c.section) ? c.section : 'concrete', parent: typeof c.parent === 'string' && ID_RE.test(c.parent) ? c.parent : '', order: Number(c.order) || 0 };
 }
+// Colours of an item. They travel inside "specs" as { k: '#8f4a3e', v: 'Red' }; a "!" after the code means "not available now".
+export const HEX_RE = /^#[0-9a-f]{6}$/i;
+const COL_RE = /^(#[0-9a-f]{6})(!?)$/i;
+export const MAX_COLORS = 8, MAX_SPECS = 12;
+export const normColors = l => arr(l, MAX_COLORS).filter(c => c && HEX_RE.test(c.h || '')).map(c => ({ h: c.h.toLowerCase(), n: str(c.n, 30) || 'Colour', a: c.a !== false }));
+export const packSpecs = (specs, colors) => { const c = normColors(colors).map(x => ({ k: x.h + (x.a ? '' : '!'), v: x.n })); return c.concat(specs.slice(0, MAX_SPECS - c.length)); };
 export function normItem(i) {
+  const raw = arr(i.specs, 40).map(s => ({ k: str(s && s.k, 40), v: str(s && s.v, 80) })).filter(s => s.k || s.v);
+  const packed = raw.filter(s => COL_RE.test(s.k)).map(s => { const m = COL_RE.exec(s.k); return { h: m[1], n: s.v, a: !m[2] }; });
   return {
     id: str(i.id, 40), name: str(i.name, 120), section: SECTIONS.includes(i.section) ? i.section : 'concrete',
     category: typeof i.category === 'string' && ID_RE.test(i.category) ? i.category : '',
     summary: str(i.summary, 200), description: str(i.description, 3000),
-    specs: arr(i.specs, 12).map(s => ({ k: str(s && s.k, 40), v: str(s && s.v, 80) })).filter(s => s.k || s.v),
+    specs: raw.filter(s => !COL_RE.test(s.k)).slice(0, MAX_SPECS), colors: normColors(Array.isArray(i.colors) && i.colors.length ? i.colors : packed),
     sls: i.sls === true, badge: str(i.badge, 24), images: arr(i.images, 8).map(img).filter(x => x.t || x.m),
     visible: i.visible !== false, featured: i.featured === true, hire: i.hire === true, order: Number(i.order) || 0,
   };

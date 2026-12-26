@@ -2,10 +2,10 @@
 import {
   MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport,
   safeImg, ID_RE, newId, model3d, modelPic, str, mapEmbed, safeMapLink, digits,
-  getMedia,
-} from './data.js?v=202612261230';
-import { h } from './ui.js?v=202612261230';
-import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612261230';
+  getMedia, normColors, packSpecs, MAX_COLORS, MAX_SPECS,
+} from './data.js?v=202612261407';
+import { h } from './ui.js?v=202612261407';
+import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612261407';
 
 // Refuse to run inside a frame (clickjacking protection; GitHub Pages cannot send frame-ancestors headers).
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Admin cannot be framed'); }
@@ -148,6 +148,30 @@ function rowsF(label, rows, { keys = ['k', 'v'], ph = ['', ''], max = 8, lens = 
   (rows || []).forEach(mk); upd();
   add.addEventListener('click', () => { mk(); upd(); markDirty(); box.lastChild.querySelector('input,textarea').focus(); });
   return { el: h('div', { class: 'f' }, h('span', null, label), box, h('div', null, add)), get: () => [...box.children].map(r => r._get()).filter(o => keys.some(k => o[k])) };
+}
+
+// Colours: { h: '#8f4a3e', n: 'Red', a: true }. The website repaints the 3D model with the colour the visitor picks.
+const COLOR_IDEAS = [['Red', '#8f4a3e'], ['Charcoal', '#4a494b'], ['Grey', '#96948e'], ['Yellow', '#c9a04a'], ['Cream', '#c4bba6'], ['Green', '#5d7a58'], ['Brown', '#6f5242']];
+function colorsF(label, list, hint = '') {
+  const box = h('div', { class: 'cols' }), ideas = h('div', { class: 'ideas' });
+  const add = h('button', { class: 'b ghost sm', type: 'button' }, '+ Other colour');
+  const names = () => [...box.children].map(r => r._get().n.toLowerCase());
+  const upd = () => {
+    const full = box.children.length >= MAX_COLORS, used = names(); add.disabled = full;
+    ideas.replaceChildren(...COLOR_IDEAS.filter(([n]) => !used.includes(n.toLowerCase())).map(([n, c]) => { const b = h('button', { class: 'idea', type: 'button', disabled: full, onclick: () => { mk({ n, h: c, a: true }); upd(); markDirty(); box.dispatchEvent(new Event('change', { bubbles: true })); } }, h('i', { style: { background: c } }), '+ ' + n); return b; }));
+  };
+  const mk = c => {
+    const pick = h('input', { type: 'color', 'aria-label': 'Colour' }); pick.value = c.h;
+    const name = h('input', { maxlength: '30', placeholder: 'e.g. Red', 'aria-label': 'Colour name' }); name.value = c.n;
+    const av = h('input', { type: 'checkbox', role: 'switch' }); av.checked = c.a;
+    const txt = h('span', null, ''); const say = () => { txt.textContent = av.checked ? 'Available' : 'Not available'; row.classList.toggle('off', !av.checked); };
+    const row = h('div', { class: 'col' }, pick, name, h('label', { class: 'tg' }, txt, av), ib('del', 'Remove colour', () => { row.remove(); upd(); markDirty(); box.dispatchEvent(new Event('change', { bubbles: true })); }, 'red'));
+    av.addEventListener('change', say); name.addEventListener('input', upd); row._get = () => ({ h: pick.value, n: name.value.trim(), a: av.checked });
+    say(); box.append(row); return name;
+  };
+  (list || []).forEach(mk); upd();
+  add.addEventListener('click', () => { const n = mk({ h: '#808080', n: '', a: true }); upd(); markDirty(); n.focus(); });
+  return { el: h('div', { class: 'f' }, h('span', null, label), box, ideas, h('div', null, add), hint ? h('small', null, hint) : null), get: () => normColors([...box.children].map(r => r._get())) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -470,7 +494,7 @@ function pOverview() {
 async function publishDefaults(catalogOnly = false) {
   const ops = [];
   for (const c of DEFAULTS.categories) { const { id, ...rest } = normCategory(c); ops.push({ col: 'categories', id, data: rest }); }
-  for (const i of DEFAULTS.items) { const { id, ...rest } = normItem(i); rest.images = rest.images.map(cleanImg); ops.push({ col: 'items', id, data: rest }); }
+  for (const i of DEFAULTS.items) { ops.push({ col: 'items', id: i.id, data: itemDoc(i) }); }
   await api.batch(ops);
   if (catalogOnly) return;
   await api.saveSite('settings', normSettings(DEFAULTS.settings));
@@ -504,18 +528,20 @@ function pItems() {
   const q = h('input', { class: 'search', type: 'search', placeholder: 'Search', value: IS.q });
   q.addEventListener('input', () => { IS.q = q.value; drawList(); });
   const list = h('div', { class: 'list' });
-  mainEl.append(h('div', { class: 'tools' }, seg, cat, q), list);
+  let shown = [];
+  const many = h('button', { class: 'b ghost', type: 'button', onclick: () => colorsForMany(shown) }, 'Colours for many');
+  mainEl.append(h('div', { class: 'tools' }, seg, cat, q, many), list);
   function drawList() {
     const ds = IS.cat ? descendants(IS.cat) : null; const ql = IS.q.trim().toLowerCase();
     const all = D.items.filter(i => i.section === IS.sec);
-    const rows = all.filter(i => (!ds || ds.has(i.category)) && (!ql || i.name.toLowerCase().includes(ql)));
+    const rows = all.filter(i => (!ds || ds.has(i.category)) && (!ql || i.name.toLowerCase().includes(ql))); shown = rows;
     list.replaceChildren(...(rows.length ? rows.map((it, n) => {
       const o = it.images[0]; const im = h('img', { alt: '' }); im.src = (o && safeImg(o.t)) || 'assets/img/mark.svg'; if (o && /^data:/.test(o.t) && !o.c) im.className = 'photo'; else if (o && !o.c && /\.webp$/.test(o.t)) im.className = 'photo';
       const ix = all.indexOf(it);
       const row = h('div', { class: 'it' },
         h('div', { class: 'th' }, im),
         h('div', { style: { minWidth: 0 } }, h('div', { class: 'nm' }, it.name), h('div', { class: 'pth' }, catPath(it.category) || 'No category'),
-          h('div', { class: 'tags' }, !it.visible ? h('span', { class: 'pill r' }, 'Hidden') : null, it.sls ? h('span', { class: 'pill g' }, 'SLS') : null, it.featured ? h('span', { class: 'pill y' }, 'On home page') : null, it.badge ? h('span', { class: 'pill' }, it.badge) : null, it.hire ? h('span', { class: 'pill y' }, 'For hire') : null)),
+          h('div', { class: 'tags' }, !it.visible ? h('span', { class: 'pill r' }, 'Hidden') : null, it.sls ? h('span', { class: 'pill g' }, 'SLS') : null, it.featured ? h('span', { class: 'pill y' }, 'On home page') : null, it.badge ? h('span', { class: 'pill' }, it.badge) : null, it.hire ? h('span', { class: 'pill y' }, 'For hire') : null, colorDots(it))),
         h('div', { class: 'acts' },
           ib('up', 'Move up', () => moveItem(all, ix, -1)), ib('down', 'Move down', () => moveItem(all, ix, 1)),
           ib(it.visible ? 'eye' : 'eyeoff', it.visible ? 'Hide from website' : 'Show on website', () => toggleVisible(it)),
@@ -526,7 +552,34 @@ function pItems() {
   }
   drawList();
 }
-const itemDoc = it => { const { id, ...rest } = normItem(it); rest.images = rest.images.map(cleanImg); return rest; };
+const itemDoc = it => { const { id, colors, ...rest } = normItem(it); rest.specs = packSpecs(rest.specs, colors); rest.images = rest.images.map(cleanImg); return rest; };
+const colorDots = it => it.colors.length ? h('span', { class: 'dots' }, it.colors.map(c => h('i', { class: c.a ? '' : 'off', title: c.n + (c.a ? '' : ' (not available)'), style: { background: c.h } }))) : null;
+// Give the same colours (and the same availability) to several products in one go.
+function colorsForMany(rows) {
+  if (!rows.length) { toast('No products in this list.', true); return; }
+  const from = rows.find(i => i.colors.length);
+  const f = colorsF('Colours', from ? from.colors : COLOR_IDEAS.slice(0, 5).map(([n, c]) => ({ n, h: c, a: true })));
+  const checks = rows.map(it => { const c = h('input', { type: 'checkbox' }); c._it = it; return c; });
+  const go = h('button', { class: 'b pri', type: 'submit' }, 'Save');
+  const count = () => { const n = checks.filter(c => c.checked).length; go.disabled = !n; go.textContent = n ? 'Save for ' + n + ' product' + (n > 1 ? 's' : '') : 'Tick products first'; all.textContent = n === checks.length ? 'Untick all' : 'Tick all ' + checks.length; };
+  const all = h('button', { class: 'linkb', type: 'button', onclick: () => { const on = checks.some(c => !c.checked); checks.forEach(c => { c.checked = on; }); count(); } });
+  const m = h('form', { class: 'modal many', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Colours for many products' }, h('h3', null, 'Colours for many products'),
+    h('p', null, 'The ticked products get exactly these colours. Search or pick a category in the list first to see fewer products here.'),
+    f.el, h('div', { class: 'f' }, h('span', { class: 'frow' }, 'Products', all), h('div', { class: 'ticks' }, checks.map(c => h('label', null, c, h('span', null, c._it.name), colorDots(c._it))))));
+  const close = overlay(m);
+  m.append(h('div', { class: 'acts' }, h('button', { class: 'b ghost', type: 'button', onclick: () => close() }, 'Cancel'), go));
+  m.addEventListener('change', count); count();
+  m.addEventListener('submit', async e => {
+    e.preventDefault(); const colors = f.get(), its = checks.filter(c => c.checked).map(c => c._it); if (!its.length) return;
+    const long = its.find(i => i.specs.length + colors.length > MAX_SPECS); if (long) { toast('“' + long.name + '” has too many details for this many colours.', true); return; }
+    go.disabled = true; go.textContent = 'Saving…';
+    try {
+      const ops = its.map(i => ({ col: 'items', id: i.id, data: itemDoc({ ...i, colors }) }));
+      for (let i = 0; i < ops.length; i += 20) await api.batch(ops.slice(i, i + 20));
+      its.forEach(i => { i.colors = colors.map(c => ({ ...c })); }); close(); toast('Colours saved for ' + its.length + ' product' + (its.length > 1 ? 's.' : '.')); render();
+    } catch (x) { toast(errMsg(x), true); count(); }
+  });
+}
 async function moveItem(all, ix, dir) {
   const j = ix + dir; if (j < 0 || j >= all.length) return;
   const arr = all.slice(); [arr[ix], arr[j]] = [arr[j], arr[ix]];
@@ -565,6 +618,7 @@ function editItem(it, sec) {
   const summary = textF('Short description (on cards)', cur.summary, { max: 200, area: true, hint: 'One or two lines.' });
   const desc = textF('Full description', cur.description, { max: 3000, area: true });
   const specs = rowsF('Details (size, capacity, strength…)', cur.specs, { keys: ['k', 'v'], ph: ['e.g. Diameter', 'e.g. 600 mm'], max: 12, lens: [40, 80] });
+  const cols = colorsF('Colours this product comes in', cur.colors, 'Visitors pick a colour and the 3D model changes to it. Switch a colour off when it is out of stock.');
   const imgs = imagesF('Photos', cur.images, { max: 8, ai: true, models: true, hint: 'First photo is the main one. Press ✦ AI on a photo to make a clean studio image (you check it before it is used).' });
   const badge = textF('Badge (optional)', cur.badge, { max: 24, ph: 'e.g. New, Best seller, For hire' });
   const sls = toggleF('SLS certified', cur.sls, 'Shows the SLS badge');
@@ -573,7 +627,7 @@ function editItem(it, sec) {
   const vis = toggleF('Visible on website', cur.visible);
   const body = h('div', { class: 'body' },
     name.el, h('div', { class: 'row2' }, h('label', { class: 'f' }, h('span', null, 'Section'), secSel), h('div', { class: 'f' }, h('span', { class: 'frow' }, 'Category', newCatBtn), catSel)),
-    summary.el, desc.el, h('p', { class: 'sect' }, 'Photos'), imgs.el, h('p', { class: 'sect' }, 'Details'), specs.el,
+    summary.el, desc.el, h('p', { class: 'sect' }, 'Photos'), imgs.el, h('p', { class: 'sect' }, 'Colours'), cols.el, h('p', { class: 'sect' }, 'Details'), specs.el,
     h('p', { class: 'sect' }, 'Options'), badge.el, sls.el, feat.el, hire.el, vis.el);
   const err = h('span', { class: 'err', style: { marginRight: 'auto', alignSelf: 'center' } });
   const save = h('button', { class: 'b pri', type: 'submit' }, isNew ? 'Add' : 'Save');
@@ -588,6 +642,7 @@ function editItem(it, sec) {
   dr.addEventListener('submit', async e => {
     e.preventDefault();
     const nm = name.get(); if (!nm) { err.textContent = 'Please add a name.'; name.input.focus(); return; }
+    if (specs.get().length + cols.get().length > MAX_SPECS) { err.textContent = 'Too many details: details and colours together can be ' + MAX_SPECS + ' at most.'; return; }
     save.disabled = true; err.textContent = 'Saving…';
     const origMedia = mediaIds(it ? it.images : []);
     let added = [];
@@ -595,7 +650,7 @@ function editItem(it, sec) {
       const c = await commitImages(imgs.get()); added = c.added;
       const sec2 = secSel.value;
       const order = it && it.section === sec2 ? it.order : Math.max(0, ...D.items.filter(i => i.section === sec2).map(i => i.order)) + 1;
-      const doc = itemDoc({ name: nm, section: sec2, category: catSel.value, summary: summary.get(), description: desc.get(), specs: specs.get(), sls: sls.get(), badge: badge.get(), images: c.list, visible: vis.get(), featured: feat.get(), hire: hire.get(), order });
+      const doc = itemDoc({ name: nm, section: sec2, category: catSel.value, summary: summary.get(), description: desc.get(), specs: specs.get(), colors: cols.get(), sls: sls.get(), badge: badge.get(), images: c.list, visible: vis.get(), featured: feat.get(), hire: hire.get(), order });
       const id = it ? it.id : newId();
       await api.saveDoc('items', id, doc);
       const keep = new Set(mediaIds(doc.images)); await dropMedia(origMedia.filter(m => !keep.has(m)));

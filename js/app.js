@@ -1,5 +1,5 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261230';
-import { h, icon } from './ui.js?v=202612261230';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261407';
+import { h, icon } from './ui.js?v=202612261407';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -145,7 +145,7 @@ function media(o, alt = '', spin = false) {
   const el = h('product-3d', { label: alt, spin });
   el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
   el.setAttribute('src', 'assets/models/' + id + '.glb');
-  viewer3d = viewer3d || import('./product-3d.js?v=202612261230').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612261407').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
   return el;
 }
@@ -157,7 +157,8 @@ function itemCard(it, i = 0) {
     h('div', { class: 'badges' }, it.sls ? slsBadge() : null, it.badge ? h('span', { class: 'badge' + (it.hire ? ' hire' : '') }, it.badge) : null),
     h('div', { class: 'pic' }, it.images[0] ? media(it.images[0], it.name) : h('img', { src: 'assets/img/mark.svg', alt: '', style: { width: '30%', opacity: '.12' } })),
     h('div', { class: 'row' },
-      h('div', null, h('h3', null, it.name), it.summary ? h('p', { class: 'sum' }, it.summary) : null),
+      h('div', null, h('h3', null, it.name), it.summary ? h('p', { class: 'sum' }, it.summary) : null,
+        it.colors.length ? h('div', { class: 'dots', role: 'img', 'aria-label': 'Colours: ' + it.colors.map(c => c.n).join(', ') }, it.colors.map(c => h('i', { class: c.a ? '' : 'off', style: { background: c.h } }))) : null),
       h('span', { class: 'view', 'aria-hidden': 'true' })));
   card.style.setProperty('--d', Math.min(i, 12) * 0.05 + 's');
   return card;
@@ -465,6 +466,26 @@ function pageItem(v, r) {
   const path = pathTo(it.category);
   const ask = `Hello Kawya Group, I would like to know more about: ${it.name}`;
   const phone = S.settings.phones[0];
+  const askBtn = arrowBtn(it.section === 'transport' ? 'Book on WhatsApp' : 'Ask on WhatsApp', waLink(ask), 'btn-dark', true);
+  // Colours: a click repaints the 3D model. The colour the model already has is marked first and keeps its photo finish.
+  let own = -1, colour = -1;
+  const sws = it.colors.map((c, i) => h('button', { type: 'button', class: 'sw' + (c.a ? '' : ' off'), 'aria-pressed': 'false', 'aria-label': c.n + (c.a ? '' : ', not available now'), title: c.n, onclick: () => pick(i) }, h('i', { style: { background: c.h } })));
+  const swName = h('b', null, ''), swState = h('em', { 'aria-live': 'polite' }, '');
+  const paint = () => floatEl.querySelectorAll('product-3d').forEach(e => { if (colour >= 0 && colour !== own) e.setAttribute('color', it.colors[colour].h); else e.removeAttribute('color'); });
+  function pick(i) {
+    colour = i; const c = it.colors[i]; sws.forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
+    swName.textContent = c.n; swState.textContent = c.a ? 'Available' : 'Not available now'; swState.className = c.a ? '' : 'off';
+    askBtn.setAttribute('href', waLink(ask + ' (colour: ' + c.n + ')'));
+    const at = imgs.findIndex(o => model3d(o)); if (at >= 0 && at !== cur) show(at);
+    paint();
+  }
+  if (sws.length) floatEl.addEventListener('model', e => {
+    if (colour >= 0) { paint(); return; }
+    const rgb = x => [1, 3, 5].map(k => parseInt(x.slice(k, k + 2), 16)), b = e.detail.base; if (!/^#[0-9a-f]{6}$/i.test(b)) return;
+    const lab = ([r, g, u]) => [(r + g + u) / 6, (r - g) * 1.6, (g - u) * 1.6], d = it.colors.map(c => Math.hypot(...lab(rgb(c.h)).map((v, k) => v - lab(rgb(b))[k]))), m = d.indexOf(Math.min(...d));
+    if (d[m] < 60) { own = m; pick(m); }
+  }, true);
+  const colours = sws.length ? R(h('div', { class: 'colours' }, h('p', null, 'Colour ', swName, swState), h('div', { class: 'sws' }, sws)), '', .22) : null;
   const left = h('div', { class: 'left' },
     h('a', { class: 'back', href: '#/products/' + it.section + (it.category ? '?c=' + encodeURIComponent(it.category) : '') }, 'Back'),
     h('div', { class: 'stagewrap' }, h('div', { style: { width: '100%' } }, floatEl, h('div', { class: 'shadow', style: { margin: '6px auto 0' } }))),
@@ -474,8 +495,9 @@ function pageItem(v, r) {
     words('h1', it.name),
     R(h('div', { class: 'meta' }, it.sls ? h('span', { class: 'badge sls' }, h('img', { src: 'assets/img/sls.png', alt: '' }), 'SLS certified') : null, it.badge ? h('span', { class: 'badge' + (it.hire ? ' hire' : '') }, it.badge) : null), '', .15),
     R(h('p', { class: 'desc' }, it.description || it.summary), '', .2),
+    colours,
     it.specs.length ? R(h('div', { class: 'specs' }, it.specs.map(s => h('div', null, h('span', null, s.k), h('b', null, s.v)))), '', .25) : null,
-    R(h('div', { class: 'acts' }, arrowBtn(it.section === 'transport' ? 'Book on WhatsApp' : 'Ask on WhatsApp', waLink(ask), 'btn-dark', true), phone ? h('a', { class: 'btn btn-ghost', href: telHref(phone.number) }, icon('phone'), 'Call us') : null), '', .3),
+    R(h('div', { class: 'acts' }, askBtn, phone ? h('a', { class: 'btn btn-ghost', href: telHref(phone.number) }, icon('phone'), 'Call us') : null), '', .3),
     R(h('p', { class: 'note' }, 'Prices change with size and quantity. Ask us for a quote.'), '', .35),
     sib.length > 1 ? R(h('div', { class: 'pn' }, h('a', { href: '#/item/' + encodeURIComponent(prev.id) }, '← Previous', h('b', null, prev.name)), h('a', { class: 'nx', href: '#/item/' + encodeURIComponent(next.id) }, 'Next →', h('b', null, next.name))), '', .4) : null);
   v.append(h('section', { class: 'wrap' }, h('div', { class: 'detail' }, left, right)));
