@@ -985,3 +985,12 @@ product-3d { display: block; background: none; }
 }
 .qlabel { margin-right: auto; }
 @media (max-width: 760px) { .qbar { background: linear-gradient(135deg, rgba(255,255,255,.92), rgba(255,255,255,.8)); } }
+
+main:focus, main:focus-visible { outline: none; }
+/* endless card row */
+.loop { overflow: hidden; margin: 0 calc(var(--gut) * -1) -56px; padding: 6px 0 96px; touch-action: pan-y; cursor: grab; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+.loop.drag { cursor: grabbing; } .loop.drag .pcard { pointer-events: none; }
+.ltrack { display: flex; align-items: stretch; gap: 14px; width: max-content; padding-left: var(--gut); will-change: transform; }
+.loop .pcard { flex: none; width: clamp(230px, 24vw, 300px); -webkit-touch-callout: none; }
+.loop .pcard:hover { transform: none; }
+@media (max-width: 760px) { .loop .pcard { width: 62vw; } }
