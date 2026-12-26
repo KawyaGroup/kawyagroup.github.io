@@ -994,3 +994,4 @@ main:focus, main:focus-visible { outline: none; }
 .loop .pcard { flex: none; width: clamp(230px, 24vw, 300px); -webkit-touch-callout: none; }
 .loop .pcard:hover { transform: none; }
 @media (max-width: 760px) { .loop .pcard { width: 62vw; } }
+product-3d { transition: opacity .25s; } product-3d.busy { opacity: .45; }
