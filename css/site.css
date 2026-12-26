@@ -150,7 +150,7 @@ main { min-height: 70vh; outline: none; }
 .curve { position: relative; height: clamp(300px, 34vw, 460px); margin-top: clamp(40px, 6vw, 70px); perspective: 1100px; overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
 .curve.drag { cursor: grabbing; }
 .curve .stage { position: absolute; inset: 0; transform-style: preserve-3d; }
-.curve .card { position: absolute; top: 50%; left: 50%; width: clamp(150px, 17vw, 240px); aspect-ratio: 3/4; margin: 0; border-radius: 22px; overflow: hidden; background: var(--stone); box-shadow: 0 24px 40px -22px rgba(30,25,15,.45); will-change: transform; backface-visibility: hidden; }
+.curve .card { position: absolute; top: 50%; left: 50%; height: 60%; aspect-ratio: 3/4; margin: 0; border-radius: 22px; overflow: hidden; background: var(--stone); will-change: transform; backface-visibility: hidden; }
 .curve .card img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; transition: filter .6s; }
 .curve::before, .curve::after { content: ''; position: absolute; top: 0; bottom: 0; width: 8%; z-index: 2; pointer-events: none; }
 .curve::before { left: 0; background: linear-gradient(90deg, var(--bg), transparent); }
@@ -649,7 +649,7 @@ main { min-height: 70vh; outline: none; }
 /* first screen = headline + photo row */
 .heroscreen { min-height: 100svh; display: flex; flex-direction: column; justify-content: space-between; padding-top: var(--navh); }
 .heroscreen .hero { padding-top: clamp(28px, 6vh, 80px); }
-.heroscreen .curve { margin-top: clamp(24px, 4vh, 56px); height: clamp(260px, 36vh, 470px); }
+.heroscreen .curve { margin-top: clamp(24px, 4vh, 56px); height: clamp(320px, 42vh, 520px); }
 .hero h1 { font-size: clamp(38px, 5.6vw, 104px); max-width: 1400px; }
 .hero .sub { max-width: 640px; }
 
@@ -673,7 +673,7 @@ main { min-height: 70vh; outline: none; }
 }
 @media (max-width: 700px) {
   .heroscreen { min-height: auto; }
-  .heroscreen .curve { height: 300px; }
+  .heroscreen .curve { height: 336px; } .curve .card { height: 65%; }
 }
 
 /* no yard photos: keep the headline centred on the first screen */
