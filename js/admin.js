@@ -3,9 +3,9 @@ import {
   MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport, normRescue, rescueToItem, RESCUE_ID,
   safeImg, ID_RE, newId, model3d, modelPic, str, mapEmbed, safeMapLink, digits,
   getMedia, normColors, packSpecs, packImgs, unpackImgs, MAX_COLORS, MAX_SPECS,
-} from './data.js?v=202612261959';
-import { h } from './ui.js?v=202612261959';
-import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612261959';
+} from './data.js?v=202612262008';
+import { h } from './ui.js?v=202612262008';
+import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612262008';
 
 // Refuse to run inside a frame (clickjacking protection; GitHub Pages cannot send frame-ancestors headers).
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Admin cannot be framed'); }

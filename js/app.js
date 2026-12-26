@@ -1,6 +1,6 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261959';
-import { h, icon } from './ui.js?v=202612261959';
-import { initQuote, addToQuote } from './quote.js?v=202612261959';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612262008';
+import { h, icon } from './ui.js?v=202612262008';
+import { initQuote, addToQuote } from './quote.js?v=202612262008';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -154,7 +154,7 @@ function media(o, alt = '', spin = false) {
   const el = h('product-3d', { label: alt, spin });
   el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
   el.setAttribute('src', 'assets/models/' + id + '.glb');
-  viewer3d = viewer3d || import('./product-3d.js?v=202612261959').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612262008').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
   return el;
 }
@@ -610,7 +610,7 @@ function rescue(v) {
   const on = () => { if (!raf) raf = requestAnimationFrame(at); };
   addEventListener('scroll', on, { passive: true }); addEventListener('resize', on); cleanup.push(() => { removeEventListener('scroll', on); removeEventListener('resize', on); cancelAnimationFrame(raf); });
   film.addEventListener('ready', () => { poster.classList.add('off'); at(); }); film.addEventListener('error', () => sec.classList.add('still'));
-  viewer3d = viewer3d || import('./product-3d.js?v=202612261959').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612262008').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('recovery-3d')) sec.classList.add('still'); else { if (film.progress === undefined) customElements.upgrade(film); at(); } }); on();
   const facts = [['Area we cover', B.area], ['Hours', B.hours], ['Breakdown number', B.phone]].filter(f => f[1]);
   if (facts.length || B.note || B.images.length) v.append(h('section', { class: 'sec wrap rinfo' }, facts.length || B.note ? h('div', { class: 'rfacts' }, B.note ? R(h('p', { class: 'rnote' }, B.note), '') : null, facts.map(f => R(h('div', null, h('span', null, f[0]), h('b', null, f[1])), ''))) : null,
