@@ -1,6 +1,6 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612262031';
-import { h, icon } from './ui.js?v=202612262031';
-import { initQuote, addToQuote } from './quote.js?v=202612262031';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612262231';
+import { h, icon } from './ui.js?v=202612262231';
+import { initQuote, addToQuote } from './quote.js?v=202612262231';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -154,7 +154,7 @@ function media(o, alt = '', spin = false) {
   const el = h('product-3d', { label: alt, spin });
   el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
   el.setAttribute('src', 'assets/models/' + id + '.glb');
-  viewer3d = viewer3d || import('./product-3d.js?v=202612262031').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612262231').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
   return el;
 }
@@ -594,24 +594,30 @@ function pageItem(v, r) {
 /* TRANSPORT                                                           */
 /* ------------------------------------------------------------------ */
 // Breakdown service: the scroll position drives a 3D film of our recovery lorry, and the words change with it.
-const RESCUE_AT = [0, .055, .215, .425, .65, .83, 1.01];
+const RESCUE_AT = [0, 3.1, 8.3, 12.7, 16.6];      // seconds in the film where each step starts
 function rescue(v) {
   const B = S.rescue, tel = B.phone || (S.settings.phones[0] && S.settings.phones[0].number) || '', wa = waHref(B.whatsapp || B.phone || waNumber(), 'Hello Kawya Group, my vehicle has broken down and I need the recovery lorry.\nVehicle: \nMy location: ');
-  const film = h('recovery-3d', { role: 'img', 'aria-label': 'Our recovery lorry lowers its bed, pulls a broken down car on with the winch and drives away' }); if (reduce) film.setAttribute('calm', '');
-  const poster = h('img', { class: 'rposter', src: 'assets/recovery/poster' + (innerWidth < 760 ? '-phone' : '') + '.webp', alt: '' });
-  const panels = [h('div', { class: 'rpanel on' }, h('span', { class: 'eyebrow' }, 'Breakdown service'), h('h2', null, B.title), h('p', null, B.text))]
-    .concat(B.steps.map((s, i) => h('div', { class: 'rpanel' }, h('span', { class: 'rnum' }, (i + 1) + ' of ' + B.steps.length), h('h3', null, s.k), s.v ? h('p', null, s.v) : null)));
-  const bar = h('i'), calls = h('div', { class: 'rcta' }, h('a', { class: 'btn btn-dark', href: tel ? telHref(tel) : '#/contact' }, icon('phone'), h('span', null, 'Call now')), wa ? h('a', { class: 'btn btn-light', href: wa, target: '_blank', rel: 'noopener noreferrer' }, icon('wa'), h('span', null, 'Send location')) : null);
-  const sec = h('section', { class: 'rescue', 'aria-label': 'Breakdown service' }, h('div', { class: 'rstick' }, h('div', { class: 'rfilm', 'aria-hidden': 'true' }, poster, film), h('div', { class: 'rcopy' }, panels), h('div', { class: 'rfoot' }, h('div', { class: 'rbar', 'aria-hidden': 'true' }, bar), calls,
-    h('button', { class: 'rskip', type: 'button', onclick: () => scrollTo({ top: sec.offsetTop + sec.offsetHeight - 40, behavior: reduce ? 'instant' : 'smooth' }) }, 'Skip to delivery and hire'))));
+  const base = 'assets/recovery/film' + (matchMedia('(max-width: 980px)').matches ? '-phone' : ''), ver = '?v=1';
+  const film = h('video', { class: 'rvid', poster: base + '.webp' + ver, preload: 'auto', 'aria-label': 'Our recovery lorry lowers its bed, pulls a broken down car on with the winch and drives away' }, h('source', { src: base + '.mp4' + ver, type: 'video/mp4' }));
+  for (const k of ['muted', 'defaultMuted', 'loop', 'playsInline']) film[k] = true;
+  for (const k of ['muted', 'loop', 'playsinline', 'disablepictureinpicture', 'disableremoteplayback']) film.setAttribute(k, '');
+  let held = reduce, seen = false;
+  const go = () => { if (!held && seen) { const p = film.play(); if (p) p.catch(() => sec.classList.add('paused')); } };
+  const btn = h('button', { class: 'rplay', type: 'button', 'aria-label': 'Play or pause the film', onclick: () => { held = !film.paused; held ? film.pause() : film.play().catch(() => {}); } }, h('i'));
+  const steps = B.steps.map((s, i) => h('button', { class: 'rstep', type: 'button', onclick: () => { film.currentTime = RESCUE_AT[i] + .05; held = false; go(); mark(); } }, h('span', { class: 'rline', 'aria-hidden': 'true' }, h('i')), h('span', { class: 'rnum' }, String(i + 1)), h('b', null, s.k), s.v ? h('span', { class: 'rtext' }, s.v) : null));
+  const calls = h('div', { class: 'rcta' }, h('a', { class: 'btn btn-dark', href: tel ? telHref(tel) : '#/contact' }, icon('phone'), h('span', null, 'Call now')), wa ? h('a', { class: 'btn btn-light', href: wa, target: '_blank', rel: 'noopener noreferrer' }, icon('wa'), h('span', null, 'Send location')) : null);
+  const sec = h('section', { class: 'rescue', 'aria-label': 'Breakdown service' }, h('div', { class: 'rhero' },
+    h('div', { class: 'rfilm' }, film, btn), h('div', { class: 'rcopy' }, h('span', { class: 'eyebrow' }, 'Breakdown service'), h('h2', null, B.title), h('p', null, B.text), calls)), h('div', { class: 'rsteps' }, steps));
   v.append(sec);
-  let now = 0, raf = 0;
-  const at = () => { raf = 0; const r = sec.getBoundingClientRect(), p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - sec.firstChild.offsetHeight))); film.progress = p; bar.style.transform = `scaleX(${p})`; let i = 0; while (p >= RESCUE_AT[i + 1]) i++; if (i !== now) { panels[now].classList.remove('on'); panels[i].classList.add('on'); now = i; } };
-  const on = () => { if (!raf) raf = requestAnimationFrame(at); };
-  addEventListener('scroll', on, { passive: true }); addEventListener('resize', on); cleanup.push(() => { removeEventListener('scroll', on); removeEventListener('resize', on); cancelAnimationFrame(raf); });
-  film.addEventListener('ready', () => { poster.classList.add('off'); at(); }); film.addEventListener('error', () => sec.classList.add('still'));
-  viewer3d = viewer3d || import('./product-3d.js?v=202612262031').catch(() => { viewer3d = null; });
-  viewer3d.then(() => { if (!customElements.get('recovery-3d')) sec.classList.add('still'); else { if (film.progress === undefined) customElements.upgrade(film); at(); } }); on();
+  let raf = 0, now = -1;
+  const mark = () => { const t = film.currentTime, end = film.duration || 20; let i = 0; while (t >= RESCUE_AT[i + 1]) i++; const to = RESCUE_AT[i + 1] || end; steps[i].querySelector('.rline i').style.transform = `scaleX(${Math.min(1, (t - RESCUE_AT[i]) / (to - RESCUE_AT[i]))})`; if (i !== now) { steps.forEach((b, j) => { b.classList.toggle('on', j === i); b.classList.toggle('done', j < i); if (j > i) b.querySelector('.rline i').style.transform = ''; }); now = i; } };
+  const tick = () => { mark(); raf = film.paused ? 0 : requestAnimationFrame(tick); };
+  film.addEventListener('playing', () => { sec.classList.remove('paused'); if (!raf) raf = requestAnimationFrame(tick); }); film.addEventListener('pause', () => { if (held) sec.classList.add('paused'); });
+  if (held) sec.classList.add('paused'); mark();
+  // plays only while it can be seen; a phone in low power mode waits for a tap
+  const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; seen ? go() : film.pause(); }, { threshold: .15 }); io.observe(film);
+  const back = () => { if (!document.hidden) go(); }; document.addEventListener('visibilitychange', back);
+  cleanup.push(() => { io.disconnect(); document.removeEventListener('visibilitychange', back); cancelAnimationFrame(raf); film.pause(); film.removeAttribute('src'); });
   const facts = [['Area we cover', B.area], ['Hours', B.hours], ['Breakdown number', B.phone]].filter(f => f[1]);
   if (facts.length || B.note || B.images.length) v.append(h('section', { class: 'sec wrap rinfo' }, facts.length || B.note ? h('div', { class: 'rfacts' }, B.note ? R(h('p', { class: 'rnote' }, B.note), '') : null, facts.map(f => R(h('div', null, h('span', null, f[0]), h('b', null, f[1])), ''))) : null,
     B.images.length ? h('div', { class: 'rpics' }, B.images.map(o => R(h('div', null, pic(o, 'Our recovery lorry')), 'scale'))) : null));
