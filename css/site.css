@@ -1034,3 +1034,14 @@ product-3d { transition: opacity .25s; } product-3d.busy { opacity: .45; }
   .rstep.on .rtext { display: block; position: absolute; top: 48px; left: var(--gut); right: var(--gut); font-size: 15px; }
 }
 @media (min-width: 600px) and (max-width: 980px) { .rfilm { aspect-ratio: 4 / 3; } .rcta { max-width: 420px; } }
+
+/* home: the photo behind the title. It is strongest at the top and turns into the page colour on the way down */
+.heroscreen { position: relative; } .heroscreen > .hero, .heroscreen > .curve, .heroscreen > .rv { position: relative; z-index: 1; }
+.herobg { position: absolute; top: var(--navh); left: 0; right: 0; height: min(84svh, 860px); overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 1s var(--ease); } .herobg.in { opacity: 1; }
+.herobg img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+.herobg::after { content: ''; position: absolute; inset: 0 0 -1px; background:
+  linear-gradient(180deg, rgba(243,243,244,0), rgba(243,243,244,.08) 18%, rgba(243,243,244,.28) 34%, rgba(243,243,244,.60) 50%, rgba(243,243,244,.86) 64%, rgba(243,243,244,.97) 76%, var(--bg) 84%),
+  radial-gradient(ellipse 46% 50% at 50% 40%, rgba(243,243,244,.74), rgba(243,243,244,.52) 45%, rgba(243,243,244,0) 100%); }
+/* the soft sides of the photo row start gently, so they leave no line across the background */
+.herobg ~ .curve::before, .herobg ~ .curve::after { -webkit-mask-image: linear-gradient(180deg, transparent, #000 13%); mask-image: linear-gradient(180deg, transparent, #000 13%); }
+@media (max-width: 760px) { .herobg { height: 600px; } .herobg::after { background: linear-gradient(180deg, rgba(243,243,244,.12), rgba(243,243,244,.34) 26%, rgba(243,243,244,.60) 48%, rgba(243,243,244,.86) 66%, var(--bg) 84%); } }

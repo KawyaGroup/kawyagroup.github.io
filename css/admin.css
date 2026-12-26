@@ -281,3 +281,5 @@ p { margin: 0; }
 .col .own { grid-column: 2 / -1; min-height: 36px; padding: 6px 12px; font-size: 13px; color: var(--txt2); }
 .modal.many .own { display: none; }
 @media (max-width: 520px) { .col .own { grid-column: 1 / -1; grid-row: 3; } }
+
+.rng > span:first-child { display: flex; justify-content: space-between; } .rng input[type=range] { width: 100%; padding: 0; height: 28px; background: none; border: 0; accent-color: #fff; cursor: pointer; } .rng .ends { display: flex; justify-content: space-between; }
