@@ -1,6 +1,6 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612262231';
-import { h, icon } from './ui.js?v=202612262231';
-import { initQuote, addToQuote } from './quote.js?v=202612262231';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d, COVER_PHOTO } from './data.js?v=202612270002';
+import { h, icon } from './ui.js?v=202612270002';
+import { initQuote, addToQuote } from './quote.js?v=202612270002';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -154,7 +154,7 @@ function media(o, alt = '', spin = false) {
   const el = h('product-3d', { label: alt, spin });
   el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
   el.setAttribute('src', 'assets/models/' + id + '.glb');
-  viewer3d = viewer3d || import('./product-3d.js?v=202612262231').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612270002').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
   return el;
 }
@@ -245,7 +245,12 @@ function pageHome(v) {
     h('h1', null, words('span', H.heroLine1, 'serif', .1), words('span', H.heroLine2, '', .25)),
     R(h('p', { class: 'sub' }, H.heroSub), '', .45),
     R(h('div', { class: 'ctas' }, arrowBtn('View products', '#/products'), arrowBtn('Contact us', '#/contact', 'btn-light')), '', .55));
-  v.append(h('div', { class: 'heroscreen' + (H.gallery.length ? '' : ' solo') }, hero, H.gallery.length ? R(curve(H.gallery), 'fade', .3) : null));
+  const C = S.cover, shot = C.on && C.images[0]; let bg = null;
+  if (shot) {
+    const small = matchMedia('(max-width: 760px)').matches, im = pic(small && shot.t === COVER_PHOTO ? { t: 'assets/img/hero-phone.webp' } : shot, ''); im.loading = 'eager'; im.setAttribute('fetchpriority', 'high'); im.style.opacity = C.strength / 100;
+    bg = h('div', { class: 'herobg', 'aria-hidden': 'true' }, im); im.addEventListener('load', () => bg.classList.add('in')); if (im.complete && im.naturalWidth) bg.classList.add('in');
+  }
+  v.append(h('div', { class: 'heroscreen' + (H.gallery.length ? '' : ' solo') }, bg, hero, H.gallery.length ? R(curve(H.gallery), 'fade', .3) : null));
 
   const trio = h('div', { class: 'trio wrap' }, SECTIONS.map((k, i) =>
     R(h('a', { href: k === 'transport' ? '#/transport' : '#/products/' + k }, h('h3', null, H.sections[k].title), h('p', null, H.sections[k].text)), '', .12 * i)));

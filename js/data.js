@@ -2,7 +2,7 @@
 // - Firebase Firestore when js/firebase-config.js is filled in.
 // - "demo" mode on localhost when Firebase is not set up (data kept in this browser only, for testing).
 // - Built-in defaults otherwise.
-import { FIREBASE_CONFIG } from './firebase-config.js?v=202612262231';
+import { FIREBASE_CONFIG } from './firebase-config.js?v=202612270002';
 
 export const FB_VERSION = '10.12.2';
 export const fbReady = () => !!FIREBASE_CONFIG.apiKey && !String(FIREBASE_CONFIG.apiKey).startsWith('PASTE');
@@ -251,14 +251,22 @@ export function rescueFromItem(i) {
 }
 export const rescueToItem = r => ({ id: RESCUE_ID, name: r.title, section: 'transport', category: '', summary: r.text, description: r.note, sls: false, badge: '', images: r.images, visible: true, featured: false, hire: r.on, order: 0, colors: [],
   specs: r.steps.map(s => ({ k: s.k, v: s.v })).concat(['phone', 'whatsapp', 'hours', 'area'].filter(k => r[k]).map(k => ({ k: '@' + k, v: r[k] }))) });
+// The faded photo behind the top of the home page. Also one special entry in "items" (id: homebg): hire = shown, order = how strong (10 to 100), images = the photo.
+export const COVER_ID = 'homebg', COVER_PHOTO = 'assets/img/hero.webp';
+export function normCover(o) {
+  const c = o || {}, n = Math.round(Number(c.strength));
+  return { on: c.on !== false, strength: n >= 10 && n <= 100 ? n : 60, images: Array.isArray(c.images) ? c.images.slice(0, 1) : [{ t: COVER_PHOTO, m: '' }] };
+}
+export const coverToItem = c => ({ id: COVER_ID, name: 'Home page background', section: 'concrete', category: '', summary: '', description: '', specs: [], sls: false, badge: '', images: c.images, visible: true, featured: false, hire: c.on, order: c.strength, colors: [] });
+const coverFromItem = i => normCover(i && { on: i.hire, strength: i.order, images: i.images });
 const byOrder = (a, b) => (a.order - b.order) || a.name.localeCompare(b.name);
 export function normAll(raw) {
   const items = (raw.items || []).map(normItem).filter(i => i.id && i.name).sort(byOrder);
   return {
-    rescue: rescueFromItem(items.find(i => i.id === RESCUE_ID)),
+    rescue: rescueFromItem(items.find(i => i.id === RESCUE_ID)), cover: coverFromItem(items.find(i => i.id === COVER_ID)),
     settings: normSettings(raw.settings), home: normHome(raw.home), about: normAbout(raw.about), transport: normTransport(raw.transport),
     categories: (raw.categories || []).map(normCategory).filter(c => c.id && c.name).sort(byOrder),
-    items: items.filter(i => i.id !== RESCUE_ID),
+    items: items.filter(i => i.id !== RESCUE_ID && i.id !== COVER_ID),
   };
 }
 const defaultsRaw = () => JSON.parse(JSON.stringify(DEFAULTS));

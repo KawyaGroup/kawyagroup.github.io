@@ -1,11 +1,11 @@
 // Kawya Group admin page.
 import {
-  MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport, normRescue, rescueToItem, RESCUE_ID,
+  MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport, normRescue, rescueToItem, RESCUE_ID, normCover, coverToItem, COVER_ID,
   safeImg, ID_RE, newId, model3d, modelPic, str, mapEmbed, safeMapLink, digits,
   getMedia, normColors, packSpecs, packImgs, unpackImgs, MAX_COLORS, MAX_SPECS,
-} from './data.js?v=202612262231';
-import { h } from './ui.js?v=202612262231';
-import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612262231';
+} from './data.js?v=202612270002';
+import { h } from './ui.js?v=202612270002';
+import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612270002';
 
 // Refuse to run inside a frame (clickjacking protection; GitHub Pages cannot send frame-ancestors headers).
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Admin cannot be framed'); }
@@ -130,6 +130,11 @@ function textF(label, value, { max = 200, area = false, hint = '', type = 'text'
   const i = area ? h('textarea', { maxlength: String(max), placeholder: ph }) : h('input', { type, maxlength: String(max), placeholder: ph });
   i.value = value == null ? '' : value;
   return { el: h('label', { class: 'f' }, h('span', null, label), i, hint ? h('small', null, hint) : null), get: () => i.value.trim(), input: i };
+}
+function rangeF(label, value, { min = 0, max = 100, step = 5, unit = '%', hint = '', left = '', right = '' } = {}) {
+  const i = h('input', { type: 'range', min: String(min), max: String(max), step: String(step) }), out = h('b'); i.value = String(value);
+  const show = () => { out.textContent = i.value + unit; }; i.addEventListener('input', show); show();
+  return { el: h('label', { class: 'f rng' }, h('span', null, label, out), i, h('span', { class: 'ends' }, h('small', null, left), h('small', null, right)), hint ? h('small', null, hint) : null), get: () => Number(i.value), input: i };
 }
 function toggleF(label, value, hint = '') {
   const i = h('input', { type: 'checkbox', role: 'switch' }); i.checked = !!value;
@@ -772,7 +777,8 @@ async function deleteCat(c) {
 /* Site documents (Home / About / Transport / Contact)                 */
 /* ------------------------------------------------------------------ */
 // widgets: [{ title, fields: [[key, fieldObject]] }], build(values) -> doc
-function siteEditor(name, widgets, build, norm) {
+// side: something small that is saved together with the page { key, of(values), norm, item }
+function siteEditor(name, widgets, build, norm, side) {
   const g = h('div', { class: 'grid' });
   widgets.forEach((w, i) => g.append(wd(w.title, [w.sub ? h('p', { class: 'sub' }, w.sub) : null, w.fields.map(f => f[1].el)], w.wide ? 'wide' : '', i * .04)));
   g.addEventListener('input', markDirty); g.addEventListener('change', markDirty);
@@ -789,6 +795,8 @@ function siteEditor(name, widgets, build, norm) {
       for (const k of imgKeys) { const c = await commitImages(v[k]); added.push(...c.added); fin.push(c.done); v[k] = c.list; }
       const doc = siteDoc(name, norm(build(v)));
       if (name === 'rescue') await api.batch([{ col: 'items', id: RESCUE_ID, data: itemDoc(rescueToItem(doc)) }]); else await api.saveSite(name, doc);
+      const extra = side ? side.norm(side.of(v)) : null, had = side ? mediaIds(D[side.key].images) : [];
+      if (side) { await api.batch([{ col: 'items', id: side.id, data: itemDoc(side.item(extra)) }]); D[side.key] = extra; const keep = new Set(mediaIds(extra.images)); await dropMedia(had.filter(m => !keep.has(m))); }
       const before = allMedia(name, orig), after = new Set(allMedia(name, doc));
       await dropMedia(before.filter(m => !after.has(m))); fin.forEach(f => f());
       D[name] = orig = norm(doc); markClean(); toast('Saved. The website now shows the changes.');
@@ -806,9 +814,12 @@ function allMedia(name, o) {
 const imgF = (...a) => { const f = imagesF(...a); f.isImg = true; return f; };
 
 function pHome() {
-  const H = D.home;
+  const H = D.home, C = D.cover;
   top('Home page', 'The first page people see.', viewSite('#/'));
   const f = {
+    bgOn: toggleF('Show a photo behind the title', C.on),
+    bgPhoto: imgF('Background photo', C.images, { single: true, size: [2000, 640000], hint: 'Use a wide photo. It fades into white by itself at the bottom. Press Replace to change it at any time.' }),
+    bgStrength: rangeF('How strong the photo looks', C.strength, { min: 10, max: 100, left: 'Very faint', right: 'Full colour' }),
     badge: textF('Small label above the title', H.badge, { max: 80 }),
     heroLine1: textF('Title line 1 (thin, italic)', H.heroLine1, { max: 80 }),
     heroLine2: textF('Title line 2 (bold)', H.heroLine2, { max: 120 }),
@@ -822,6 +833,7 @@ function pHome() {
   };
   siteEditor('home', [
     { title: 'Top of the page', fields: [['badge', f.badge], ['heroLine1', f.heroLine1], ['heroLine2', f.heroLine2], ['heroSub', f.heroSub]] },
+    { title: 'Background photo', sub: 'The faded photo at the very top of the page.', fields: [['bgOn', f.bgOn], ['bgPhoto', f.bgPhoto], ['bgStrength', f.bgStrength]] },
     { title: 'Photos', fields: [['gallery', f.gallery]] },
     { title: 'Numbers', sub: 'Up to 4. Numbers count up when they come into view.', fields: [['stats', f.stats]] },
     { title: 'The three services', fields: [['concreteT', f.concreteT], ['concreteX', f.concreteX], ['transportT', f.transportT], ['transportX', f.transportX], ['hardwareT', f.hardwareT], ['hardwareX', f.hardwareX]] },
@@ -830,7 +842,7 @@ function pHome() {
     badge: v.badge, heroLine1: v.heroLine1, heroLine2: v.heroLine2, heroSub: v.heroSub, gallery: v.gallery, stats: v.stats,
     sections: { concrete: { title: v.concreteT, text: v.concreteX }, transport: { title: v.transportT, text: v.transportX }, hardware: { title: v.hardwareT, text: v.hardwareX } },
     slsTitle: v.slsTitle, slsText: v.slsText,
-  }), normHome);
+  }), normHome, { key: 'cover', id: COVER_ID, norm: normCover, item: coverToItem, of: v => ({ on: v.bgOn, strength: v.bgStrength, images: v.bgPhoto }) });
 }
 function pAbout() {
   const A = D.about;
