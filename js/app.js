@@ -1,5 +1,6 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261407';
-import { h, icon } from './ui.js?v=202612261407';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261519';
+import { h, icon } from './ui.js?v=202612261519';
+import { initQuote, addToQuote } from './quote.js?v=202612261519';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -23,8 +24,14 @@ function parseRoute() {
 const PAGES = { home: pageHome, about: pageAbout, products: pageProducts, item: pageItem, transport: pageTransport, contact: pageContact };
 
 let lastRouteKey = '';
+// Going back (browser button, phone gesture or the Back link) returns to the same place in the list.
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+const places = new Map(); let hereHash = location.hash, linkedAt = -1e9, goBack = false, listHash = '';
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('a[href^="#"]')) linkedAt = performance.now(); }, true);
 async function render(opts = {}) {
   const r = parseRoute();
+  if (hereHash !== location.hash) { places.set(hereHash, scrollY); if (!/^#\/item\//.test(hereHash)) listHash = hereHash; }
+  const back = hereHash !== location.hash && (goBack || opts.history) ? places.get(location.hash) : undefined; hereHash = location.hash; goBack = false;
   const page = PAGES[r.name] || pageHome;
   const key = r.name + '/' + (r.parts[1] || '');
   const samePage = key === lastRouteKey && !opts.force;
@@ -39,7 +46,7 @@ async function render(opts = {}) {
   view.addEventListener('animationend', e => { if (e.target === view && !view.classList.contains('out')) view.style.animation = 'none'; });
   main.replaceChildren(view);
   page(view, r);
-  if (!opts.keepScroll) window.scrollTo({ top: 0, behavior: 'instant' });
+  if (!opts.keepScroll) window.scrollTo({ top: back || 0, behavior: 'instant' });
   setActive(r.name === 'item' ? 'products' : (PAGES[r.name] ? r.name : 'home'));
   observe(view);
   document.title = titleFor(r) + ' · Kawya Group';
@@ -145,7 +152,7 @@ function media(o, alt = '', spin = false) {
   const el = h('product-3d', { label: alt, spin });
   el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
   el.setAttribute('src', 'assets/models/' + id + '.glb');
-  viewer3d = viewer3d || import('./product-3d.js?v=202612261407').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612261519').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
   return el;
 }
@@ -159,7 +166,7 @@ function itemCard(it, i = 0) {
     h('div', { class: 'row' },
       h('div', null, h('h3', null, it.name), it.summary ? h('p', { class: 'sum' }, it.summary) : null,
         it.colors.length ? h('div', { class: 'dots', role: 'img', 'aria-label': 'Colours: ' + it.colors.map(c => c.n).join(', ') }, it.colors.map(c => h('i', { class: c.a ? '' : 'off', style: { background: c.h } }))) : null),
-      h('span', { class: 'view', 'aria-hidden': 'true' })));
+      it.section === 'transport' ? h('span', { class: 'view', 'aria-hidden': 'true' }) : h('button', { class: 'qplus', type: 'button', title: 'Add to quotation', 'aria-label': 'Add ' + it.name + ' to quotation', onclick: e => { e.preventDefault(); e.stopPropagation(); addToQuote(it); } }, icon('list'))));
   card.style.setProperty('--d', Math.min(i, 12) * 0.05 + 's');
   return card;
 }
@@ -328,7 +335,7 @@ function countIn(sec, id) { const ds = id ? descendants(id) : null; return S.ite
 function setQuery(sec, cat, q) {
   const qs = new URLSearchParams(); if (cat) qs.set('c', cat); if (q) qs.set('q', q);
   const s = qs.toString();
-  history.replaceState(null, '', '#/products/' + sec + (s ? '?' + s : ''));
+  history.replaceState(null, '', '#/products/' + sec + (s ? '?' + s : '')); hereHash = location.hash;
   productsUpdate(parseRoute());
 }
 function pageProducts(v, r) {
@@ -466,12 +473,17 @@ function pageItem(v, r) {
   const path = pathTo(it.category);
   const ask = `Hello Kawya Group, I would like to know more about: ${it.name}`;
   const phone = S.settings.phones[0];
-  const askBtn = arrowBtn(it.section === 'transport' ? 'Book on WhatsApp' : 'Ask on WhatsApp', waLink(ask), 'btn-dark', true);
+  const askBtn = arrowBtn(it.section === 'transport' ? 'Book on WhatsApp' : 'Ask on WhatsApp', waLink(ask), it.section === 'transport' ? 'btn-dark' : 'btn-light', true);
   // Colours: a click repaints the 3D model. The colour the model already has is marked first and keeps its photo finish.
   let own = -1, colour = -1;
   const sws = it.colors.map((c, i) => h('button', { type: 'button', class: 'sw' + (c.a ? '' : ' off'), 'aria-pressed': 'false', 'aria-label': c.n + (c.a ? '' : ', not available now'), title: c.n, onclick: () => pick(i) }, h('i', { style: { background: c.h } })));
   const swName = h('b', null, ''), swState = h('em', { 'aria-live': 'polite' }, '');
-  const paint = () => floatEl.querySelectorAll('product-3d').forEach(e => { if (colour >= 0 && colour !== own) e.setAttribute('color', it.colors[colour].h); else e.removeAttribute('color'); });
+  const base3d = imgs.map(model3d).find(Boolean) || '';
+  const paint = () => floatEl.querySelectorAll('product-3d').forEach(e => {
+    const id = (colour >= 0 && it.colors[colour].d) || base3d, src = 'assets/models/' + id + '.glb';
+    if (e.getAttribute('src') !== src) { e.setAttribute('poster', 'assets/models/' + id + '.webp'); e.setAttribute('src', src); }
+    if (colour >= 0 && colour !== own && !it.colors[colour].d) e.setAttribute('color', it.colors[colour].h); else e.removeAttribute('color');
+  });
   function pick(i) {
     colour = i; const c = it.colors[i]; sws.forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
     swName.textContent = c.n; swState.textContent = c.a ? 'Available' : 'Not available now'; swState.className = c.a ? '' : 'off';
@@ -481,13 +493,14 @@ function pageItem(v, r) {
   }
   if (sws.length) floatEl.addEventListener('model', e => {
     if (colour >= 0) { paint(); return; }
+    const mine = it.colors.findIndex(c => c.d && c.d === base3d); if (mine >= 0) { own = mine; pick(mine); return; }
     const rgb = x => [1, 3, 5].map(k => parseInt(x.slice(k, k + 2), 16)), b = e.detail.base; if (!/^#[0-9a-f]{6}$/i.test(b)) return;
     const lab = ([r, g, u]) => [(r + g + u) / 6, (r - g) * 1.6, (g - u) * 1.6], d = it.colors.map(c => Math.hypot(...lab(rgb(c.h)).map((v, k) => v - lab(rgb(b))[k]))), m = d.indexOf(Math.min(...d));
     if (d[m] < 60) { own = m; pick(m); }
   }, true);
   const colours = sws.length ? R(h('div', { class: 'colours' }, h('p', null, 'Colour ', swName, swState), h('div', { class: 'sws' }, sws)), '', .22) : null;
   const left = h('div', { class: 'left' },
-    h('a', { class: 'back', href: '#/products/' + it.section + (it.category ? '?c=' + encodeURIComponent(it.category) : '') }, 'Back'),
+    h('a', { class: 'back', onclick: e => { if (listHash && !e.ctrlKey && !e.metaKey) { e.preventDefault(); goBack = true; location.hash = listHash; } }, href: '#/products/' + it.section + (it.category ? '?c=' + encodeURIComponent(it.category) : '') }, 'Back'),
     h('div', { class: 'stagewrap' }, h('div', { style: { width: '100%' } }, floatEl, h('div', { class: 'shadow', style: { margin: '6px auto 0' } }))),
     imgs.length > 1 ? [arc, counter, thumbs] : null);
   const right = h('div', { class: 'right' },
@@ -497,7 +510,7 @@ function pageItem(v, r) {
     R(h('p', { class: 'desc' }, it.description || it.summary), '', .2),
     colours,
     it.specs.length ? R(h('div', { class: 'specs' }, it.specs.map(s => h('div', null, h('span', null, s.k), h('b', null, s.v)))), '', .25) : null,
-    R(h('div', { class: 'acts' }, askBtn, phone ? h('a', { class: 'btn btn-ghost', href: telHref(phone.number) }, icon('phone'), 'Call us') : null), '', .3),
+    R(h('div', { class: 'acts' }, it.section === 'transport' ? null : h('button', { class: 'btn btn-dark plain', type: 'button', onclick: () => addToQuote(it, colour) }, icon('list'), 'Add to quotation'), askBtn, phone ? h('a', { class: 'btn btn-ghost', href: telHref(phone.number) }, icon('phone'), 'Call us') : null), '', .3),
     R(h('p', { class: 'note' }, 'Prices change with size and quantity. Ask us for a quote.'), '', .35),
     sib.length > 1 ? R(h('div', { class: 'pn' }, h('a', { href: '#/item/' + encodeURIComponent(prev.id) }, '← Previous', h('b', null, prev.name)), h('a', { class: 'nx', href: '#/item/' + encodeURIComponent(next.id) }, 'Next →', h('b', null, next.name))), '', .4) : null);
   v.append(h('section', { class: 'wrap' }, h('div', { class: 'detail' }, left, right)));
@@ -647,7 +660,7 @@ function renderChrome() {
   const C = S.settings; const wa = waHref(waNumber());
   const fab = $('#fab');
   if (wa) fab.href = wa; else { fab.href = '#/contact'; fab.removeAttribute('target'); }
-  fab.replaceChildren(icon('wa'));
+  fab.replaceChildren(icon('wa')); initQuote(waNumber);
   $('#foot').replaceChildren(h('div', { class: 'wrap' },
     h('div', { class: 'cols' },
       h('div', null, h('img', { class: 'logo', src: 'assets/img/logo.svg', alt: 'Kawya Group' }), h('p', null, 'SLS certified concrete products, transport and hardware, from one trusted yard.')),
@@ -663,7 +676,7 @@ function renderChrome() {
 /* ------------------------------------------------------------------ */
 /* Boot                                                                */
 /* ------------------------------------------------------------------ */
-addEventListener('hashchange', () => render());
+addEventListener('hashchange', () => render({ history: performance.now() - linkedAt > 400 }));
 renderChrome();
 render({ instant: true });
 loadSite().then(fresh => {

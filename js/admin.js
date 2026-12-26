@@ -2,10 +2,10 @@
 import {
   MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport,
   safeImg, ID_RE, newId, model3d, modelPic, str, mapEmbed, safeMapLink, digits,
-  getMedia, normColors, packSpecs, MAX_COLORS, MAX_SPECS,
-} from './data.js?v=202612261407';
-import { h } from './ui.js?v=202612261407';
-import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612261407';
+  getMedia, normColors, packSpecs, packImgs, unpackImgs, MAX_COLORS, MAX_SPECS,
+} from './data.js?v=202612261519';
+import { h } from './ui.js?v=202612261519';
+import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612261519';
 
 // Refuse to run inside a frame (clickjacking protection; GitHub Pages cannot send frame-ancestors headers).
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Admin cannot be framed'); }
@@ -48,7 +48,7 @@ function toast(msg, bad = false) {
 }
 function errMsg(e) {
   const c = (e && (e.code || e.message)) || '';
-  if (/permission-denied|insufficient permissions/i.test(c)) return 'This account is not allowed to make changes. Check the owner UID in the Firestore rules.';
+  if (/permission-denied|insufficient permissions/i.test(c)) return 'Firebase refused this save. Sign out and in again with the owner account. If it still fails, there is too much in one save: use fewer photos or details.';
   if (/unavailable|network|offline/i.test(c)) return 'No internet connection. Please try again.';
   if (/resource-exhausted|quota/i.test(c)) return 'Daily free limit reached. Try again tomorrow or use smaller photos.';
   if (/too large|exceeds the maximum|invalid-argument/i.test(c)) return 'This is too large to save. Use fewer or smaller photos.';
@@ -162,11 +162,13 @@ function colorsF(label, list, hint = '') {
   };
   const mk = c => {
     const pick = h('input', { type: 'color', 'aria-label': 'Colour' }); pick.value = c.h;
+    const own = h('select', { class: 'own', 'aria-label': '3D model for this colour' }, h('option', { value: '' }, 'Repaint the main 3D model'), c.d ? h('option', { value: c.d }, c.d) : null); own.value = c.d || '';
+    models3d().then(l => { const v = own.value; own.replaceChildren(h('option', { value: '' }, 'Repaint the main 3D model'), ...l.map(m => h('option', { value: m.id }, 'Own model: ' + m.name))); own.value = v; });
     const name = h('input', { maxlength: '30', placeholder: 'e.g. Red', 'aria-label': 'Colour name' }); name.value = c.n;
     const av = h('input', { type: 'checkbox', role: 'switch' }); av.checked = c.a;
     const txt = h('span', null, ''); const say = () => { txt.textContent = av.checked ? 'Available' : 'Not available'; row.classList.toggle('off', !av.checked); };
-    const row = h('div', { class: 'col' }, pick, name, h('label', { class: 'tg' }, txt, av), ib('del', 'Remove colour', () => { row.remove(); upd(); markDirty(); box.dispatchEvent(new Event('change', { bubbles: true })); }, 'red'));
-    av.addEventListener('change', say); name.addEventListener('input', upd); row._get = () => ({ h: pick.value, n: name.value.trim(), a: av.checked });
+    const row = h('div', { class: 'col' }, pick, name, h('label', { class: 'tg' }, txt, av), ib('del', 'Remove colour', () => { row.remove(); upd(); markDirty(); box.dispatchEvent(new Event('change', { bubbles: true })); }, 'red'), own);
+    av.addEventListener('change', say); name.addEventListener('input', upd); row._get = () => ({ h: pick.value, n: name.value.trim(), a: av.checked, d: own.value });
     say(); box.append(row); return name;
   };
   (list || []).forEach(mk); upd();
@@ -213,13 +215,13 @@ function isCutout(src) {
   const corners = [px(0, 0), px(23, 0), px(0, 23), px(23, 23)];
   return corners.every(p => p[3] < 250) || corners.every(p => p[0] > 238 && p[1] > 238 && p[2] > 238);
 }
-async function processImage(file) {
+async function processImage(file, side = 1600, limit = 880000) {
   const bmp = await decode(file);
-  return { t: encode(bmp, 520, 48000), full: encode(bmp, 1600, 880000), m: '', c: isCutout(bmp), label: '' };
+  return { t: encode(bmp, 520, 48000), full: encode(bmp, side, limit), m: '', c: isCutout(bmp), label: '' };
 }
 // 3D models published with the site (assets/models/index.json)
-const models3d = () => fetch('assets/models/index.json', { cache: 'no-cache' }).then(r => r.json()).then(l => l.filter(m => m && ID_RE.test(m.id)).map(m => ({ id: m.id, name: str(m.name, 80) || m.id }))).catch(() => []);
-function imagesF(label, list, { max = 8, labels = false, hint = '', single = false, ai = false, models = false } = {}) {
+let modelsP = null; const models3d = () => modelsP = modelsP || fetch('assets/models/index.json', { cache: 'no-cache' }).then(r => r.json()).then(l => l.filter(m => m && ID_RE.test(m.id)).map(m => ({ id: m.id, name: str(m.name, 80) || m.id }))).catch(() => []);
+function imagesF(label, list, { max = 8, labels = false, hint = '', single = false, ai = false, models = false, size = [] } = {}) {
   let arr = (list || []).filter(o => o && (o.t || o.m)).map(o => ({ ...o }));
   const box = h('div', { class: 'imgs' + (single ? ' round' : '') });
   const file = h('input', { type: 'file', accept: OK_TYPES.join(','), multiple: !single, hidden: true });
@@ -236,6 +238,7 @@ function imagesF(label, list, { max = 8, labels = false, hint = '', single = fal
     box.replaceChildren(); if (sel3d) sel3d.value = current3d();
     arr.forEach((o, i) => {
       const im = h('img', { alt: '' }); im.src = safeImg(o.t) || 'assets/img/mark.svg'; if (/^data:/.test(o.t) && !o.c) im.className = 'photo';
+      if (!o.t && o.m) getMedia(o.m).then(u => { if (u) { im.src = u; if (!o.c) im.className = 'photo'; } });
       const t = h('div', { class: 'ti' }, im, h('button', { class: 'x', type: 'button', 'aria-label': 'Remove photo', onclick: () => { arr.splice(i, 1); draw(); markDirty(); } }, '×'));
       if (!single && i === 0) t.append(h('span', { class: 'first' }, model3d(o) ? '3D' : 'Main'));
       if (ai && (/^data:/.test(o.t) || o.m)) t.append(h('button', { class: 'aib', type: 'button', title: 'Make an AI studio image', 'aria-label': 'Make an AI studio image', onclick: () => studioFor(o, nu => { arr[i] = nu; draw(); markDirty(); }) }, '✦ AI'));
@@ -252,7 +255,7 @@ function imagesF(label, list, { max = 8, labels = false, hint = '', single = fal
     if (!files.length) return;
     box.classList.add('busy');
     for (const f of files) {
-      try { const o = await processImage(f); if (single) arr = [o]; else if (arr.length < max) arr.push(o); }
+      try { const o = await processImage(f, ...size); if (single) arr = [o]; else if (arr.length < max) arr.push(o); }
       catch (e) { toast(e.message || 'Could not use that photo.', true); }
     }
     box.classList.remove('busy'); draw(); markDirty();
@@ -262,15 +265,18 @@ function imagesF(label, list, { max = 8, labels = false, hint = '', single = fal
 }
 // Upload pending full images, return clean list + ids added (for rollback).
 async function commitImages(arr) {
-  const added = [], out = [];
-  for (const o of arr) {
-    let m = o.m;
-    if (o.full) { m = await api.addMedia(o.full); added.push(m); o.m = m; delete o.full; }
-    out.push({ t: safeImg(o.t), m: ID_RE.test(m || '') ? m : '', c: o.c === true, label: str(o.label, 80) });
-  }
-  return { list: out, added };
+  const added = [], out = [], fin = [];
+  try {
+    for (const o of arr) {
+      let m = o.m;
+      if (o.full) { m = await api.addMedia(o.full); added.push(m); fin.push([o, m]); }
+      out.push({ t: safeImg(o.t), m: ID_RE.test(m || '') ? m : '', c: o.c === true, label: str(o.label, 80) });
+    }
+  } catch (e) { await dropMedia(added); throw e; }
+  // done(): only after the whole save worked, so a failed save can be tried again with the same photos
+  return { list: out, added, done() { fin.forEach(([o, m]) => { o.m = m; delete o.full; }); } };
 }
-const mediaIds = list => (list || []).map(o => o && o.m).filter(m => m && ID_RE.test(m));
+const mediaIds = list => unpackImgs((list || []).filter(Boolean)).map(o => o.m).filter(m => m && ID_RE.test(m));
 async function dropMedia(ids) { for (const id of ids) { try { await api.removeMedia(id); } catch (e) { /* leftover media is harmless */ } } }
 
 /* ------------------------------------------------------------------ */
@@ -470,7 +476,7 @@ function pOverview() {
   // 3D models that no product uses yet: add them all as products in one go
   const box3d = h('div', { hidden: true }); g.append(box3d);
   models3d().then(list => {
-    const used = new Set(D.items.flatMap(i => i.images.map(model3d))); const fresh = list.filter(m => !used.has(m.id)); if (!fresh.length) return;
+    const used = new Set(D.items.flatMap(i => i.images.map(model3d).concat(i.colors.map(c => c.d)))); const fresh = list.filter(m => !used.has(m.id)); if (!fresh.length) return;
     box3d.replaceWith(wd('New 3D models', [h('p', { class: 'sub', style: { margin: '0 0 16px' } }, fresh.length + ' 3D model' + (fresh.length > 1 ? 's are' : ' is') + ' not used by any product yet: ' + fresh.slice(0, 4).map(m => m.name).join(', ') + (fresh.length > 4 ? '…' : '') + '. Add them as concrete items, then set the category and description of each one.'),
       h('button', { class: 'b pri', onclick: async e => {
         e.target.disabled = true;
@@ -482,6 +488,17 @@ function pOverview() {
         } catch (x) { toast(errMsg(x), true); e.target.disabled = false; }
       } }, 'Add ' + fresh.length + ' product' + (fresh.length > 1 ? 's' : ''))], 'wide'));
   });
+  const tidy = h('div', { hidden: true }); g.append(tidy);
+  fetch('assets/models/plan.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).then(plan => { const t = plan && tidyPlan(plan); if (!t || !(t.items.length || t.cats.length)) return;
+    tidy.replaceWith(wd('Tidy up products', [h('p', { class: 'sub', style: { margin: '0 0 16px' } }, `${t.cats.length} new categories, ${t.items.length} products to update. ${t.gone} products that are only another colour of the same design are hidden from the website, and their colours are added to the main product.`),
+      h('button', { class: 'b pri', onclick: async e => {
+        e.target.disabled = true;
+        try {
+          const ops = t.cats.map(c => ({ col: 'categories', id: c.id, data: catDoc(c) })).concat(t.items.map(i => ({ col: 'items', id: i.id, data: itemDoc(i) })));
+          for (let i = 0; i < ops.length; i += 20) await api.batch(ops.slice(i, i + 20));
+          D = await api.loadAll(); toast('Products are tidy now.'); render();
+        } catch (x) { toast(errMsg(x), true); e.target.disabled = false; }
+      } }, 'Tidy up')], 'wide')); }).catch(() => {});
   const hidden = D.items.filter(i => !i.visible).length;
   g.append(wd('Quick actions', h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
     h('button', { class: 'b pri', onclick: () => { view = 'items'; shell(); setTimeout(() => editItem(null, 'concrete')); } }, '+ Add product'),
@@ -490,6 +507,24 @@ function pOverview() {
     h('button', { class: 'b ghost', onclick: () => go('about') }, 'Change owner photo')), 'wide', .16));
   if (hidden) g.append(wd('Hidden items', h('p', { class: 'sub', style: { margin: 0 } }, `${hidden} item${hidden > 1 ? 's are' : ' is'} hidden from the website.`), '', .2));
   mainEl.append(g);
+}
+// plan.json: { cats: [{ id, name, parent, order }], items: { MODEL: { name, cat, colors, join: [MODEL…] } } }. Only fills what the owner has not set himself.
+function tidyPlan(plan) {
+  const has = n => D.categories.find(c => c.section === 'concrete' && c.name.toLowerCase() === n.toLowerCase()), map = {}, cats = [];
+  for (const c of plan.cats) { const old = D.categories.find(x => x.id === c.id) || has(c.name); if (old) map[c.id] = old.id; else { map[c.id] = c.id; cats.push({ id: c.id, name: c.name, section: 'concrete', parent: map[c.parent] || '', order: c.order }); } }
+  const byModel = m => D.items.filter(i => i.visible && i.images[0] && model3d(i.images[0]) === m), out = []; let gone = 0;
+  for (const [m, p] of Object.entries(plan.items)) {
+    const it = byModel(m)[0]; if (!it) continue;
+    const n = { ...it, category: it.category || map[p.cat] || '' };
+    if (p.colors) {
+      if (it.name === p.was) n.name = p.name;
+      if (!it.colors.length) n.colors = normColors(p.colors);
+      else { n.colors = it.colors.map(c => ({ ...c })); normColors(p.colors).filter(c => c.d).forEach(c => { const o = n.colors.find(x => x.n.toLowerCase() === c.n.toLowerCase() || x.d === c.d); if (o) o.d = o.d || c.d; else n.colors.push(c); }); n.colors = normColors(n.colors); }
+    }
+    if (JSON.stringify(itemDoc(n)) !== JSON.stringify(itemDoc(it))) out.push(n);
+    for (const j of p.join || []) { const d = byModel(j)[0]; if (d && d.id !== it.id && (n.colors || []).some(c => c.d === j)) { out.push({ ...d, category: d.category || map[p.cat] || '', visible: false }); gone++; } }
+  }
+  return { cats, items: out, gone };
 }
 async function publishDefaults(catalogOnly = false) {
   const ops = [];
@@ -504,8 +539,8 @@ async function publishDefaults(catalogOnly = false) {
 }
 const cleanImg = o => ({ t: safeImg(o.t), m: ID_RE.test(o.m || '') ? o.m : '', c: o.c === true, label: str(o.label, 80) });
 function siteDoc(name, o) {
-  if (name === 'home') return { ...o, gallery: o.gallery.map(cleanImg) };
-  if (name === 'about') return { ...o, storyImage: cleanImg(o.storyImage), bossPhoto: cleanImg(o.bossPhoto), certs: o.certs.map(cleanImg) };
+  if (name === 'home') return { ...o, gallery: packImgs(o.gallery.map(cleanImg)) };
+  if (name === 'about') return { ...o, storyImage: cleanImg(o.storyImage), bossPhoto: cleanImg(o.bossPhoto), certs: packImgs(o.certs.map(cleanImg)) };
   return o;
 }
 
@@ -552,13 +587,13 @@ function pItems() {
   }
   drawList();
 }
-const itemDoc = it => { const { id, colors, ...rest } = normItem(it); rest.specs = packSpecs(rest.specs, colors); rest.images = rest.images.map(cleanImg); return rest; };
+const itemDoc = it => { const { id, colors, ...rest } = normItem(it); rest.specs = packSpecs(rest.specs, colors); rest.images = packImgs(rest.images.map(cleanImg), 1); return rest; };
 const colorDots = it => it.colors.length ? h('span', { class: 'dots' }, it.colors.map(c => h('i', { class: c.a ? '' : 'off', title: c.n + (c.a ? '' : ' (not available)'), style: { background: c.h } }))) : null;
 // Give the same colours (and the same availability) to several products in one go.
 function colorsForMany(rows) {
   if (!rows.length) { toast('No products in this list.', true); return; }
   const from = rows.find(i => i.colors.length);
-  const f = colorsF('Colours', from ? from.colors : COLOR_IDEAS.slice(0, 5).map(([n, c]) => ({ n, h: c, a: true })));
+  const f = colorsF('Colours', from ? from.colors.map(c => ({ ...c, d: '' })) : COLOR_IDEAS.slice(0, 5).map(([n, c]) => ({ n, h: c, a: true })));
   const checks = rows.map(it => { const c = h('input', { type: 'checkbox' }); c._it = it; return c; });
   const go = h('button', { class: 'b pri', type: 'submit' }, 'Save');
   const count = () => { const n = checks.filter(c => c.checked).length; go.disabled = !n; go.textContent = n ? 'Save for ' + n + ' product' + (n > 1 ? 's' : '') : 'Tick products first'; all.textContent = n === checks.length ? 'Untick all' : 'Tick all ' + checks.length; };
@@ -739,19 +774,19 @@ function siteEditor(name, widgets, build, norm) {
   const btn = h('button', { class: 'b pri' }, 'Save changes');
   saveBar = h('div', { class: 'savebar clean' }, h('div', { class: 'in2' }, h('span', null, 'Unsaved changes'), btn));
   mainEl.append(g, saveBar);
-  const orig = D[name];
+  let orig = D[name];
   btn.addEventListener('click', async () => {
     btn.disabled = true; btn.textContent = 'Saving…';
     const v = {}; widgets.forEach(w => w.fields.forEach(([k, f]) => { v[k] = f.get(); }));
-    const added = [];
+    const added = [], fin = [];
     try {
       const imgKeys = []; widgets.forEach(w => w.fields.forEach(([k, f]) => { if (f.isImg) imgKeys.push(k); }));
-      for (const k of imgKeys) { const c = await commitImages(v[k]); added.push(...c.added); v[k] = c.list; }
+      for (const k of imgKeys) { const c = await commitImages(v[k]); added.push(...c.added); fin.push(c.done); v[k] = c.list; }
       const doc = siteDoc(name, norm(build(v)));
       await api.saveSite(name, doc);
       const before = allMedia(name, orig), after = new Set(allMedia(name, doc));
-      await dropMedia(before.filter(m => !after.has(m)));
-      D[name] = norm(doc); markClean(); toast('Saved. The website now shows the changes.');
+      await dropMedia(before.filter(m => !after.has(m))); fin.forEach(f => f());
+      D[name] = orig = norm(doc); markClean(); toast('Saved. The website now shows the changes.');
     } catch (e) { await dropMedia(added); toast(errMsg(e), true); }
     btn.disabled = false; btn.textContent = 'Save changes';
   });
@@ -772,7 +807,7 @@ function pHome() {
     heroLine1: textF('Title line 1 (thin, italic)', H.heroLine1, { max: 80 }),
     heroLine2: textF('Title line 2 (bold)', H.heroLine2, { max: 120 }),
     heroSub: textF('Text under the title', H.heroSub, { max: 400, area: true }),
-    gallery: imgF('Yard photos (the curved photo row)', H.gallery, { max: 10, hint: 'Tall photos look best. Up to 10.' }),
+    gallery: imgF('Yard photos (the curved photo row)', H.gallery, { max: 10, size: [1100, 320000], hint: 'Tall photos look best. Up to 10.' }),
     stats: rowsF('Numbers row', H.stats, { keys: ['value', 'label'], ph: ['e.g. 15+', 'e.g. Years building'], max: 4, lens: [12, 40] }),
     concreteT: textF('Concrete yard: title', H.sections.concrete.title, { max: 60 }), concreteX: textF('Concrete yard: text', H.sections.concrete.text, { max: 400, area: true }),
     transportT: textF('Transport: title', H.sections.transport.title, { max: 60 }), transportX: textF('Transport: text', H.sections.transport.text, { max: 400, area: true }),

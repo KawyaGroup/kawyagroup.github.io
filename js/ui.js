@@ -31,6 +31,7 @@ const P = {
   filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   home: '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>',
+  list: '<path d="M9 4h6v3H9z"/><path d="M15 5.5h3V21H6V5.5h3M12 11v6M9 14h6"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6.5 8-6.5s7 2 8 6.5"/>',
 };
 export function icon(name) {

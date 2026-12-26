@@ -2,7 +2,7 @@
 // - Firebase Firestore when js/firebase-config.js is filled in.
 // - "demo" mode on localhost when Firebase is not set up (data kept in this browser only, for testing).
 // - Built-in defaults otherwise.
-import { FIREBASE_CONFIG } from './firebase-config.js?v=202612261407';
+import { FIREBASE_CONFIG } from './firebase-config.js?v=202612261519';
 
 export const FB_VERSION = '10.12.2';
 export const fbReady = () => !!FIREBASE_CONFIG.apiKey && !String(FIREBASE_CONFIG.apiKey).startsWith('PASTE');
@@ -33,6 +33,24 @@ export function img(o) {
 // The picture itself is the still image shown while the model loads.
 export const model3d = o => { const m = /^3d:([A-Za-z0-9_-]{1,40})$/.exec((o && o.label) || ''); return m ? m[1] : ''; };
 export const modelPic = id => ({ t: 'assets/models/' + id + '.webp', m: '', c: true, label: '3d:' + id });
+// Firestore checks at most 1000 rule steps per save, which three separate photos already come close to.
+// So photos without a label travel in groups: one entry holds the first photo and, in its label, the ids of up to three more ("g:" photo, "k:" cut-out).
+const GROUP_RE = /^([gk]):([A-Za-z0-9_-]{1,40}(?:,[A-Za-z0-9_-]{1,40}){0,3})$/;
+export function unpackImgs(l) {
+  return (Array.isArray(l) ? l : []).flatMap(o => {
+    const x = img(o), g = GROUP_RE.exec(x.label); if (!g) return [x];
+    return [{ ...x, label: '' }, ...g[2].split(',').map(m => ({ t: '', m, c: g[1] === 'k', label: '' }))];
+  }).filter(x => x.t || x.m);
+}
+export function packImgs(l, alone = 0) {
+  const out = []; let g = null;
+  l.forEach((o, i) => {
+    const x = img(o), free = x.m && !x.label && i >= alone;
+    if (free && g && g.c === x.c && g.ids.length < 3 && (g.ids.join().length + x.m.length) < 76) { g.ids.push(x.m); g.o.label = (g.c ? 'k:' : 'g:') + g.ids.join(); return; }
+    out.push(x); g = free ? { c: x.c, ids: [], o: x } : null;
+  });
+  return out;
+}
 // Sri Lankan numbers: 0771234567 -> 94771234567
 export function intlNumber(v) {
   let d = digits(v);
@@ -40,7 +58,7 @@ export function intlNumber(v) {
   return d;
 }
 export const telHref = v => { const d = intlNumber(v); return d ? 'tel:+' + d : ''; };
-export const waHref = (v, text = '') => { const d = intlNumber(v); return d ? `https://wa.me/${d}${text ? '?text=' + encodeURIComponent(text.slice(0, 1500)) : ''}` : ''; };
+export const waHref = (v, text = '') => { const d = intlNumber(v); return d ? `https://wa.me/${d}${text ? '?text=' + encodeURIComponent(text.slice(0, 6000)) : ''}` : ''; };
 export function mailHref(v) { const e = str(v, 120).trim(); return /^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i.test(e) ? 'mailto:' + e : ''; }
 export function safeMapLink(u) {
   const s = str(u, 600).trim();
@@ -172,7 +190,7 @@ export function normHome(h = {}) {
   for (const k of SECTIONS) { const v = (h.sections && h.sections[k]) || d.sections[k]; sec[k] = { title: str(v.title, 60) || d.sections[k].title, text: str(v.text, 400) }; }
   return {
     badge: str(h.badge, 80), heroLine1: str(h.heroLine1, 80), heroLine2: str(h.heroLine2, 120), heroSub: str(h.heroSub, 400),
-    gallery: arr(h.gallery, 10).map(img).filter(x => x.t || x.m),
+    gallery: unpackImgs(h.gallery).slice(0, 10),
     stats: arr(h.stats, 4).map(x => ({ value: str(x && x.value, 12), label: str(x && x.label, 40) })),
     sections: sec, slsTitle: str(h.slsTitle, 100), slsText: str(h.slsText, 500),
   };
@@ -182,7 +200,7 @@ export function normAbout(a = {}) {
   return {
     title: str(a.title, 120), intro: str(a.intro, 600), story: str(a.story, 3000), storyImage: img(a.storyImage),
     bossName: str(a.bossName, 80), bossRole: str(a.bossRole, 80), bossMessage: str(a.bossMessage, 800), bossPhoto: img(a.bossPhoto),
-    slsTitle: str(a.slsTitle, 100), slsText: str(a.slsText, 800), certs: arr(a.certs, 12).map(img).filter(x => x.t || x.m),
+    slsTitle: str(a.slsTitle, 100), slsText: str(a.slsText, 800), certs: unpackImgs(a.certs).slice(0, 12),
     mission: str(a.mission, 500), vision: str(a.vision, 500),
     values: arr(a.values, 6).map(v => ({ title: str(v && v.title, 60), text: str(v && v.text, 200) })),
   };
@@ -197,21 +215,22 @@ export function normTransport(t = {}) {
 export function normCategory(c) {
   return { id: str(c.id, 40), name: str(c.name, 60), section: SECTIONS.includes(c.section) ? c.section : 'concrete', parent: typeof c.parent === 'string' && ID_RE.test(c.parent) ? c.parent : '', order: Number(c.order) || 0 };
 }
-// Colours of an item. They travel inside "specs" as { k: '#8f4a3e', v: 'Red' }; a "!" after the code means "not available now".
+// Colours of an item. They travel inside "specs" as { k: '#8f4a3e', v: 'Red' }; a "!" after the code means "not available now",
+// and "@NAME" means this colour has its own 3D model (otherwise the main model is repainted).
 export const HEX_RE = /^#[0-9a-f]{6}$/i;
-const COL_RE = /^(#[0-9a-f]{6})(!?)$/i;
+const COL_RE = /^(#[0-9a-f]{6})(!?)(?:@([A-Za-z0-9_-]{1,31}))?$/i;
 export const MAX_COLORS = 8, MAX_SPECS = 12;
-export const normColors = l => arr(l, MAX_COLORS).filter(c => c && HEX_RE.test(c.h || '')).map(c => ({ h: c.h.toLowerCase(), n: str(c.n, 30) || 'Colour', a: c.a !== false }));
-export const packSpecs = (specs, colors) => { const c = normColors(colors).map(x => ({ k: x.h + (x.a ? '' : '!'), v: x.n })); return c.concat(specs.slice(0, MAX_SPECS - c.length)); };
+export const normColors = l => arr(l, MAX_COLORS).filter(c => c && HEX_RE.test(c.h || '')).map(c => ({ h: c.h.toLowerCase(), n: str(c.n, 30) || 'Colour', a: c.a !== false, d: /^[A-Za-z0-9_-]{1,31}$/.test(c.d || '') ? c.d : '' }));
+export const packSpecs = (specs, colors) => { const c = normColors(colors).map(x => ({ k: x.h + (x.a ? '' : '!') + (x.d ? '@' + x.d : ''), v: x.n })); return c.concat(specs.slice(0, MAX_SPECS - c.length)); };
 export function normItem(i) {
   const raw = arr(i.specs, 40).map(s => ({ k: str(s && s.k, 40), v: str(s && s.v, 80) })).filter(s => s.k || s.v);
-  const packed = raw.filter(s => COL_RE.test(s.k)).map(s => { const m = COL_RE.exec(s.k); return { h: m[1], n: s.v, a: !m[2] }; });
+  const packed = raw.filter(s => COL_RE.test(s.k)).map(s => { const m = COL_RE.exec(s.k); return { h: m[1], n: s.v, a: !m[2], d: m[3] || '' }; });
   return {
     id: str(i.id, 40), name: str(i.name, 120), section: SECTIONS.includes(i.section) ? i.section : 'concrete',
     category: typeof i.category === 'string' && ID_RE.test(i.category) ? i.category : '',
     summary: str(i.summary, 200), description: str(i.description, 3000),
     specs: raw.filter(s => !COL_RE.test(s.k)).slice(0, MAX_SPECS), colors: normColors(Array.isArray(i.colors) && i.colors.length ? i.colors : packed),
-    sls: i.sls === true, badge: str(i.badge, 24), images: arr(i.images, 8).map(img).filter(x => x.t || x.m),
+    sls: i.sls === true, badge: str(i.badge, 24), images: unpackImgs(i.images).slice(0, 8),
     visible: i.visible !== false, featured: i.featured === true, hire: i.hire === true, order: Number(i.order) || 0,
   };
 }
