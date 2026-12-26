@@ -1046,3 +1046,28 @@ product-3d { transition: opacity .25s; } product-3d.busy { opacity: .45; }
 .herobg ~ .curve::before, .herobg ~ .curve::after { -webkit-mask-image: linear-gradient(180deg, transparent, #000 13%); mask-image: linear-gradient(180deg, transparent, #000 13%); }
 @media (max-width: 760px) { .herobg { height: 600px; } .herobg::after { background: linear-gradient(180deg, rgba(243,243,244,.12), rgba(243,243,244,.34) 26%, rgba(243,243,244,.60) 48%, rgba(243,243,244,.86) 66%, var(--bg) 84%); } }
 @media (max-width: 760px) { .tile.sand .art { top: 13%; right: 24%; width: 34%; } }
+
+/* ---------- Gallery ---------- */
+[data-route=gallery][hidden] { display: none !important; }
+.ghead { padding-top: calc(var(--navh) + clamp(34px, 6vh, 70px)); text-align: center; }
+.ghead h1 { font-size: clamp(34px, 5vw, 72px); letter-spacing: -.04em; line-height: 1.05; } .ghead h1 .serif { display: block; font-size: .8em; letter-spacing: -.02em; color: var(--ink-2); margin-bottom: .06em; } .ghead h1 .words { display: block; }
+.ghead p { max-width: 620px; margin: 18px auto 0; color: var(--ink-2); font-size: clamp(16px, 1.4vw, 18px); white-space: pre-line; }
+.gtabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 30px; }
+.gtabs button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 99px; background: #fff; color: var(--ink); font: 500 15px/1 var(--body); cursor: pointer; transition: background .3s, color .3s; } .gtabs button[aria-pressed=true] { background: var(--ink); color: #fff; }
+.gwall { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 18px; align-items: start; padding-top: 38px; padding-bottom: 90px; }
+.gcol { display: grid; gap: 28px; min-width: 0; } .gcard { margin: 0; min-width: 0; }
+.gpic { display: block; width: 100%; padding: 0; border: 0; border-radius: 18px; overflow: hidden; background: var(--stone); cursor: zoom-in; }
+.gpic img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s, transform 1.1s var(--ease); } .gpic img.in { opacity: 1; } .gpic:hover img { transform: scale(1.035); }
+.gcard figcaption { padding: 12px 4px 0; } .gcard b { display: block; font: 600 16px/1.3 var(--display); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.gcard span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 3px; font-size: 14px; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+.gnone { grid-column: 1 / -1; text-align: center; color: var(--ink-2); padding: 60px 0; }
+.gopen { overflow: hidden; }
+.gv { position: fixed; inset: 0; z-index: 90; background: rgba(12,13,15,.985); color: #fff; display: grid; grid-template-rows: minmax(0, 1fr) auto; outline: 0; animation: fadeIn .25s both; touch-action: pan-y; }
+.gstage { min-height: 0; display: grid; place-items: center; padding: 24px 84px 14px; } .gstage img { max-width: 100%; max-height: 100%; width: auto; height: 100%; object-fit: contain; border-radius: 12px; min-width: 0; min-height: 0; transition: opacity .25s; } .gstage img.wait { opacity: .35; }
+.gcap { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; width: min(1000px, 100%); margin: 0 auto; padding: 0 24px 26px; } .gcap b { display: block; font: 600 22px/1.25 var(--display); letter-spacing: -.02em; } .gcap p { margin: 5px 0 0; max-width: 680px; max-height: 24vh; overflow-y: auto; font-size: 15px; line-height: 1.55; color: rgba(255,255,255,.82); white-space: pre-line; overflow-wrap: anywhere; } .gat { flex: none; font-size: 14px; color: rgba(255,255,255,.72); }
+.gv > button { position: absolute; width: 48px; height: 48px; border: 0; border-radius: 50%; background: #fff; color: var(--ink); display: grid; place-items: center; cursor: pointer; } .gv > button .ico { width: 20px; height: 20px; } .gv > button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.gx { top: 18px; right: 18px; } .gprev { left: 18px; top: 44%; } .gnext { right: 18px; top: 44%; }
+@media (max-width: 760px) {
+  .gwall { gap: 14px; padding-top: 26px; padding-bottom: 60px; } .gcol { gap: 22px; } .gpic { border-radius: 14px; } .gcard b { font-size: 15px; } .gcard span { font-size: 13px; line-height: 1.45; } .gcard figcaption { padding: 9px 2px 0; } .gtabs { margin-top: 22px; } .gtabs button { padding: 0 16px; font-size: 14px; }
+  .gstage { padding: 78px 10px 12px; } .gstage img { height: auto; width: 100%; } .gcap { padding: 0 18px calc(84px + env(safe-area-inset-bottom)); } .gprev, .gnext { top: auto; bottom: calc(20px + env(safe-area-inset-bottom)); } .gprev { left: 18px; } .gnext { right: auto; left: 76px; }
+}
