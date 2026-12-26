@@ -1,6 +1,6 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261519';
-import { h, icon } from './ui.js?v=202612261519';
-import { initQuote, addToQuote } from './quote.js?v=202612261519';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261553';
+import { h, icon } from './ui.js?v=202612261553';
+import { initQuote, addToQuote } from './quote.js?v=202612261553';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -28,18 +28,19 @@ let lastRouteKey = '';
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 const places = new Map(); let hereHash = location.hash, linkedAt = -1e9, goBack = false, listHash = '';
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('a[href^="#"]')) linkedAt = performance.now(); }, true);
+let turn = 0;
 async function render(opts = {}) {
   const r = parseRoute();
   if (hereHash !== location.hash) { places.set(hereHash, scrollY); if (!/^#\/item\//.test(hereHash)) listHash = hereHash; }
   const back = hereHash !== location.hash && (goBack || opts.history) ? places.get(location.hash) : undefined; hereHash = location.hash; goBack = false;
-  const page = PAGES[r.name] || pageHome;
+  const page = PAGES[r.name] || pageHome, my = ++turn;
   const key = r.name + '/' + (r.parts[1] || '');
   const samePage = key === lastRouteKey && !opts.force;
   // Products filter changes re-render in place (no page transition / scroll jump).
   if (samePage && r.name === 'products') { productsUpdate(r); return; }
   lastRouteKey = key;
   const old = main.firstElementChild;
-  if (old && !opts.instant && !reduce) { old.classList.add('out'); await new Promise(res => setTimeout(res, 200)); }
+  if (old && !opts.instant && !reduce && back === undefined) { old.classList.add('out'); await new Promise(res => setTimeout(res, 200)); if (my !== turn) return; }   // a newer page change wins; going back is instant
   cleanup.forEach(f => { try { f(); } catch (e) { /* ignore */ } }); cleanup = [];
   const view = h('div', { class: 'view' });
   // once the page has faded in, drop the animation so fixed elements (drawers) attach to the screen again
@@ -47,6 +48,7 @@ async function render(opts = {}) {
   main.replaceChildren(view);
   page(view, r);
   if (!opts.keepScroll) window.scrollTo({ top: back || 0, behavior: 'instant' });
+  document.body.classList.toggle('on-item', r.name === 'item');
   setActive(r.name === 'item' ? 'products' : (PAGES[r.name] ? r.name : 'home'));
   observe(view);
   document.title = titleFor(r) + ' · Kawya Group';
@@ -152,7 +154,7 @@ function media(o, alt = '', spin = false) {
   const el = h('product-3d', { label: alt, spin });
   el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
   el.setAttribute('src', 'assets/models/' + id + '.glb');
-  viewer3d = viewer3d || import('./product-3d.js?v=202612261519').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612261553').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
   return el;
 }
@@ -431,6 +433,18 @@ function productsUpdate(r, first = false) {
 /* ------------------------------------------------------------------ */
 /* ITEM DETAIL                                                         */
 /* ------------------------------------------------------------------ */
+// The Back link answers on finger-up, so a tap counts even when the finger slides a little or the 3D model is still loading.
+function backLink(href) {
+  let at = null, gone = false;
+  const go = () => { if (gone) return; gone = true; goBack = true;
+    const eat = e => { e.preventDefault(); e.stopPropagation(); }; addEventListener('click', eat, true); setTimeout(() => removeEventListener('click', eat, true), 350);   // the same tap must not also press a card in the list
+    location.hash = listHash || href; };
+  const a = h('a', { class: 'back', href, draggable: 'false' }, 'Back');
+  a.addEventListener('pointerdown', e => { at = [e.clientX, e.clientY]; });
+  a.addEventListener('pointerup', e => { if (at && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && Math.hypot(e.clientX - at[0], e.clientY - at[1]) < 30) go(); at = null; });
+  a.addEventListener('click', e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go(); });
+  return a;
+}
 function pageItem(v, r) {
   const id = r.parts[1] || '';
   const it = ID_RE.test(id) && S.items.find(i => i.id === id);
@@ -500,14 +514,14 @@ function pageItem(v, r) {
   }, true);
   const colours = sws.length ? R(h('div', { class: 'colours' }, h('p', null, 'Colour ', swName, swState), h('div', { class: 'sws' }, sws)), '', .22) : null;
   const left = h('div', { class: 'left' },
-    h('a', { class: 'back', onclick: e => { if (listHash && !e.ctrlKey && !e.metaKey) { e.preventDefault(); goBack = true; location.hash = listHash; } }, href: '#/products/' + it.section + (it.category ? '?c=' + encodeURIComponent(it.category) : '') }, 'Back'),
+    backLink('#/products/' + it.section + (it.category ? '?c=' + encodeURIComponent(it.category) : '')),
     h('div', { class: 'stagewrap' }, h('div', { style: { width: '100%' } }, floatEl, h('div', { class: 'shadow', style: { margin: '6px auto 0' } }))),
     imgs.length > 1 ? [arc, counter, thumbs] : null);
   const right = h('div', { class: 'right' },
-    h('span', { class: 'eyebrow' }, [SEC_LABEL[it.section]].concat(path.map(c => c.name)).join('  ·  ')),
+    h('span', { class: 'eyebrow' }, path.length ? path[path.length - 1].name : SEC_LABEL[it.section]),
     words('h1', it.name),
-    R(h('div', { class: 'meta' }, it.sls ? h('span', { class: 'badge sls' }, h('img', { src: 'assets/img/sls.png', alt: '' }), 'SLS certified') : null, it.badge ? h('span', { class: 'badge' + (it.hire ? ' hire' : '') }, it.badge) : null), '', .15),
-    R(h('p', { class: 'desc' }, it.description || it.summary), '', .2),
+    !it.sls && !it.badge ? null : R(h('div', { class: 'meta' }, it.sls ? h('span', { class: 'badge sls' }, h('img', { src: 'assets/img/sls.png', alt: '' }), 'SLS certified') : null, it.badge ? h('span', { class: 'badge' + (it.hire ? ' hire' : '') }, it.badge) : null), '', .15),
+    it.description || it.summary ? R(h('p', { class: 'desc' }, it.description || it.summary), '', .2) : null,
     colours,
     it.specs.length ? R(h('div', { class: 'specs' }, it.specs.map(s => h('div', null, h('span', null, s.k), h('b', null, s.v)))), '', .25) : null,
     R(h('div', { class: 'acts' }, it.section === 'transport' ? null : h('button', { class: 'btn btn-dark plain', type: 'button', onclick: () => addToQuote(it, colour) }, icon('list'), 'Add to quotation'), askBtn, phone ? h('a', { class: 'btn btn-ghost', href: telHref(phone.number) }, icon('phone'), 'Call us') : null), '', .3),
