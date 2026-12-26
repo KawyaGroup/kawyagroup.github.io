@@ -1001,6 +1001,8 @@ product-3d { transition: opacity .25s; } product-3d.busy { opacity: .45; }
 .rstick { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
 .rfilm, .rfilm > * { position: absolute; inset: 0; width: 100%; height: 100%; }
 .rposter { object-fit: cover; transition: opacity .5s; } .rposter.off { opacity: 0; }
+.rescue:not(.still) { background: #6f8f5a; } .rescue:not(.still) .rfilm::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(8,16,14,.64), rgba(8,16,14,.44) 22%, rgba(8,16,14,.12) 38%, transparent 48%); }
+.rescue:not(.still) .rcopy, .rescue:not(.still) .rskip { color: #fff; } .rescue:not(.still) .rpanel p { color: rgba(255,255,255,.90); } .rescue:not(.still) .rnum, .rescue:not(.still) .rcopy .eyebrow { color: rgba(255,255,255,.80); } .rescue:not(.still) .rpanel { text-shadow: 0 1px 14px rgba(0,0,0,.35); } .rescue:not(.still) .rcta .btn-dark { box-shadow: 0 0 0 1px rgba(255,255,255,.34); } .rescue:not(.still) .rbar { background: rgba(255,255,255,.30); } .rescue:not(.still) .rbar i { background: #fff; }
 .rcopy { position: absolute; left: max(var(--gut), calc((100vw - var(--wrap)) / 2 + var(--gut))); top: calc(var(--navh) + clamp(20px, 6vh, 70px)); width: min(440px, 40vw); }
 .rpanel { position: absolute; inset: 0 0 auto; opacity: 0; transform: translateY(18px); transition: opacity .35s, transform .5s var(--spring, ease); visibility: hidden; }
 .rpanel.on { opacity: 1; transform: none; visibility: visible; transition-delay: .08s; }
@@ -1017,7 +1019,7 @@ product-3d { transition: opacity .25s; } product-3d.busy { opacity: .45; }
 .rpics { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 28px; } .rpics div { border-radius: 22px; overflow: hidden; aspect-ratio: 4/3; background: var(--stone); } .rpics img { width: 100%; height: 100%; object-fit: cover; }
 @media (max-width: 760px) {
   .rescue { height: 560vh; }
-  .rfilm { inset: 32svh 0 0; height: auto; } 
+  .rescue:not(.still) .rfilm::after { background: linear-gradient(180deg, rgba(8,16,14,.66), rgba(8,16,14,.52) 24%, rgba(8,16,14,.10) 40%, transparent 48%, transparent 80%, rgba(8,16,14,.45)); }
   .rcopy { top: calc(var(--navh) + 14px); left: var(--gut); right: var(--gut); width: auto; }
   .rpanel p { margin-top: 8px; font-size: 16px; }
   .rfoot { left: var(--gut); right: 84px; bottom: 20px; } .rcta { flex-direction: row; } .rcta .btn { flex: 1; padding: 0 12px; justify-content: center; font-size: 15px; white-space: nowrap; } .rbar { width: 100%; }
