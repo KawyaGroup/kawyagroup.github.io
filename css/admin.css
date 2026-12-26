@@ -251,3 +251,6 @@ p { margin: 0; }
 .tg input:checked { background: #fff; }
 .tg input:checked::after { background: #121212; }
 .toast::before { background: #fff; }
+
+/* 3D model picker */
+.pick3d { display: grid; gap: 6px; margin-top: 14px; }

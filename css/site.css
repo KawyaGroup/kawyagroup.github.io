@@ -853,3 +853,12 @@ body.noscroll { overflow: hidden; }
 .tog, .tog-sp { width: 26px; }
 .tog { height: 28px; border-radius: 9px; }
 .rowx { gap: 2px; }
+
+/* 3D items (js/product-3d.js) */
+product-3d { display: block; background: none; }
+.pcard .pic product-3d { width: 100%; height: 190px; aspect-ratio: auto; }
+.veh .vpic product-3d { width: 100%; height: 280px; aspect-ratio: auto; }
+.stage-float.is3d { animation: none; height: 460px; }
+.stage-float product-3d { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; }
+.stagewrap:has(.is3d) .shadow { display: none; }
+@media (max-width: 760px) { .stage-float.is3d { height: 380px; } }
