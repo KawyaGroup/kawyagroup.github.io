@@ -1,6 +1,6 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261708';
-import { h, icon } from './ui.js?v=202612261708';
-import { initQuote, addToQuote } from './quote.js?v=202612261708';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261725';
+import { h, icon } from './ui.js?v=202612261725';
+import { initQuote, addToQuote } from './quote.js?v=202612261725';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -154,7 +154,7 @@ function media(o, alt = '', spin = false) {
   const el = h('product-3d', { label: alt, spin });
   el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
   el.setAttribute('src', 'assets/models/' + id + '.glb');
-  viewer3d = viewer3d || import('./product-3d.js?v=202612261708').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612261725').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
   return el;
 }
@@ -538,15 +538,16 @@ function pageItem(v, r) {
   const path = pathTo(it.category);
   const ask = `Hello Kawya Group, I would like to know more about: ${it.name}`;
   const phone = S.settings.phones[0];
+  floatEl.addEventListener('error', e => e.target.classList && e.target.classList.remove('busy'), true);
   const askBtn = arrowBtn(it.section === 'transport' ? 'Book on WhatsApp' : 'Ask on WhatsApp', waLink(ask), it.section === 'transport' ? 'btn-dark' : 'btn-light', true);
   // Colours: a click repaints the 3D model. The colour the model already has is marked first and keeps its photo finish.
-  let own = -1, colour = -1;
+  let own = -1, colour = -1, warm = false;
   const sws = it.colors.map((c, i) => h('button', { type: 'button', class: 'sw' + (c.a ? '' : ' off'), 'aria-pressed': 'false', 'aria-label': c.n + (c.a ? '' : ', not available now'), title: c.n, onclick: () => pick(i) }, h('i', { style: { background: c.h } })));
   const swName = h('b', null, ''), swState = h('em', { 'aria-live': 'polite' }, '');
   const base3d = imgs.map(model3d).find(Boolean) || '';
   const paint = () => floatEl.querySelectorAll('product-3d').forEach(e => {
     const id = (colour >= 0 && it.colors[colour].d) || base3d, src = 'assets/models/' + id + '.glb';
-    if (e.getAttribute('src') !== src) { e.setAttribute('poster', 'assets/models/' + id + '.webp'); e.setAttribute('src', src); }
+    if (e.getAttribute('src') !== src) { e.setAttribute('poster', 'assets/models/' + id + '.webp'); e.setAttribute('src', src); e.classList.add('busy'); }
     if (colour >= 0 && colour !== own && !it.colors[colour].d) e.setAttribute('color', it.colors[colour].h); else e.removeAttribute('color');
   });
   function pick(i) {
@@ -557,8 +558,10 @@ function pageItem(v, r) {
     paint();
   }
   if (sws.length) floatEl.addEventListener('model', e => {
+    e.target.classList.remove('busy');
+    if (!warm) { warm = true; it.colors.forEach(c => { if (c.d && c.d !== base3d) fetch('assets/models/' + c.d + '.glb').catch(() => {}); }); }   // the other colours are then ready at the first tap
     if (colour >= 0) { paint(); return; }
-    const mine = it.colors.findIndex(c => c.d && c.d === base3d); if (mine >= 0) { own = mine; pick(mine); return; }
+    const mine = it.colors.length === 1 ? 0 : it.colors.findIndex(c => c.d && c.d === base3d); if (mine >= 0) { own = mine; pick(mine); return; }
     const rgb = x => [1, 3, 5].map(k => parseInt(x.slice(k, k + 2), 16)), b = e.detail.base; if (!/^#[0-9a-f]{6}$/i.test(b)) return;
     const lab = ([r, g, u]) => [(r + g + u) / 6, (r - g) * 1.6, (g - u) * 1.6], d = it.colors.map(c => Math.hypot(...lab(rgb(c.h)).map((v, k) => v - lab(rgb(b))[k]))), m = d.indexOf(Math.min(...d));
     if (d[m] < 60) { own = m; pick(m); }
