@@ -1,11 +1,11 @@
 // Kawya Group admin page.
 import {
-  MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport,
+  MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport, normRescue, rescueToItem, RESCUE_ID,
   safeImg, ID_RE, newId, model3d, modelPic, str, mapEmbed, safeMapLink, digits,
   getMedia, normColors, packSpecs, packImgs, unpackImgs, MAX_COLORS, MAX_SPECS,
-} from './data.js?v=202612261744';
-import { h } from './ui.js?v=202612261744';
-import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612261744';
+} from './data.js?v=202612261923';
+import { h } from './ui.js?v=202612261923';
+import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612261923';
 
 // Refuse to run inside a frame (clickjacking protection; GitHub Pages cannot send frame-ancestors headers).
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Admin cannot be framed'); }
@@ -23,6 +23,7 @@ const ICON = {
   categories: '<path d="M4 5h6M4 12h6M4 19h6"/><path d="M14 5h6M17 12h3M17 19h3M14 5v14"/>',
   home: '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>',
   about: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6.5 8-6.5s7 2 8 6.5"/>',
+  rescue: '<path d="M2 15h13V9M15 9h3.5L22 13v2h-7M2 15l9-7"/><circle cx="6" cy="17.5" r="2"/><circle cx="18" cy="17.5" r="2"/>',
   transport: '<path d="M2 6h11v10H2zM13 9h4.5l3.5 4v3h-8"/><circle cx="6" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/>',
   contact: '<path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
   account: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
@@ -417,8 +418,8 @@ function loginScreen() {
 /* ------------------------------------------------------------------ */
 /* Shell                                                               */
 /* ------------------------------------------------------------------ */
-const NAV = [['overview', 'Overview'], ['items', 'Products & vehicles'], ['categories', 'Categories'], ['home', 'Home page'], ['about', 'About us'], ['transport', 'Transport page'], ['contact', 'Contact details'], ['account', 'Account']];
-const PAGES = { overview: pOverview, items: pItems, categories: pCategories, home: pHome, about: pAbout, transport: pTransport, contact: pContact, account: pAccount };
+const NAV = [['overview', 'Overview'], ['items', 'Products & vehicles'], ['categories', 'Categories'], ['home', 'Home page'], ['about', 'About us'], ['transport', 'Transport page'], ['rescue', 'Breakdown service'], ['contact', 'Contact details'], ['account', 'Account']];
+const PAGES = { overview: pOverview, items: pItems, categories: pCategories, home: pHome, about: pAbout, transport: pTransport, rescue: pRescue, contact: pContact, account: pAccount };
 let mainEl = null;
 function shell() {
   app.className = 'shell';
@@ -787,7 +788,7 @@ function siteEditor(name, widgets, build, norm) {
       const imgKeys = []; widgets.forEach(w => w.fields.forEach(([k, f]) => { if (f.isImg) imgKeys.push(k); }));
       for (const k of imgKeys) { const c = await commitImages(v[k]); added.push(...c.added); fin.push(c.done); v[k] = c.list; }
       const doc = siteDoc(name, norm(build(v)));
-      await api.saveSite(name, doc);
+      if (name === 'rescue') await api.batch([{ col: 'items', id: RESCUE_ID, data: itemDoc(rescueToItem(doc)) }]); else await api.saveSite(name, doc);
       const before = allMedia(name, orig), after = new Set(allMedia(name, doc));
       await dropMedia(before.filter(m => !after.has(m))); fin.forEach(f => f());
       D[name] = orig = norm(doc); markClean(); toast('Saved. The website now shows the changes.');
@@ -798,6 +799,7 @@ function siteEditor(name, widgets, build, norm) {
 function allMedia(name, o) {
   if (!o) return [];
   if (name === 'home') return mediaIds(o.gallery);
+  if (name === 'rescue') return mediaIds(o.images || []);
   if (name === 'about') return mediaIds([o.storyImage, o.bossPhoto, ...(o.certs || [])]);
   return [];
 }
@@ -863,6 +865,23 @@ function pTransport() {
     { title: 'Top of the page', fields: [['title', f.title], ['intro', f.intro], ['points', f.points]] },
     { title: 'Two services', fields: [['deliveryTitle', f.deliveryTitle], ['deliveryText', f.deliveryText], ['hireTitle', f.hireTitle], ['hireText', f.hireText]] },
   ], v => ({ ...v, points: v.points.map(x => x.p) }), normTransport);
+}
+function pRescue() {
+  const B = D.rescue;
+  top('Breakdown service', 'The recovery lorry film at the top of the Transport page: its words, phone number, area and photos.', viewSite('#/transport'));
+  const f = {
+    on: toggleF('Show the breakdown service on the website', B.on), title: textF('Title', B.title, { max: 120 }), text: textF('Intro', B.text, { max: 200, area: true }),
+    phone: textF('Breakdown phone number', B.phone, { max: 24, type: 'tel', hint: 'Leave empty to use the first number in Contact details.' }), whatsapp: textF('WhatsApp number for breakdowns', B.whatsapp, { max: 24, type: 'tel', hint: 'Leave empty to use the breakdown number.' }),
+    area: textF('Area we cover', B.area, { max: 80, ph: 'e.g. Kantale, Trincomalee and nearby towns' }), hours: textF('Hours', B.hours, { max: 80, ph: 'e.g. Open 24 hours' }), note: textF('More information (optional)', B.note, { max: 1500, area: true, ph: 'e.g. vehicles we carry, largest weight, prices' }),
+    images: imgF('Photos of the recovery lorry (optional)', B.images, { max: 8, hint: 'Shown under the film.' }),
+  };
+  const steps = B.steps.map((s, i) => [['k' + i, textF('Step ' + (i + 1) + ': title', s.k, { max: 40 })], ['v' + i, textF('Step ' + (i + 1) + ': text', s.v, { max: 80, area: true })]]).flat();
+  siteEditor('rescue', [
+    { title: 'Top of the section', fields: [['on', f.on], ['title', f.title], ['text', f.text]] },
+    { title: 'How to reach you', fields: [['phone', f.phone], ['whatsapp', f.whatsapp], ['area', f.area], ['hours', f.hours]] },
+    { title: 'Words that follow the lorry', sub: 'Each step appears at its moment in the film.', fields: steps },
+    { title: 'Photos and more information', fields: [['images', f.images], ['note', f.note]] },
+  ], v => ({ ...v, steps: B.steps.map((s, i) => ({ k: v['k' + i], v: v['v' + i] })) }), normRescue);
 }
 function parseMapLink(u) {
   const s = String(u);

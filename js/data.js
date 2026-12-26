@@ -2,7 +2,7 @@
 // - Firebase Firestore when js/firebase-config.js is filled in.
 // - "demo" mode on localhost when Firebase is not set up (data kept in this browser only, for testing).
 // - Built-in defaults otherwise.
-import { FIREBASE_CONFIG } from './firebase-config.js?v=202612261744';
+import { FIREBASE_CONFIG } from './firebase-config.js?v=202612261923';
 
 export const FB_VERSION = '10.12.2';
 export const fbReady = () => !!FIREBASE_CONFIG.apiKey && !String(FIREBASE_CONFIG.apiKey).startsWith('PASTE');
@@ -234,12 +234,31 @@ export function normItem(i) {
     visible: i.visible !== false, featured: i.featured === true, hire: i.hire === true, order: Number(i.order) || 0,
   };
 }
+// Breakdown service. It is stored as one special entry in "items" (id: breakdown), so the database rules stay the same:
+// name = title, summary = intro, description = note, hire = shown on the website, specs = the five steps and then @phone, @whatsapp, @hours, @area.
+export const RESCUE_ID = 'breakdown', RESCUE_STEPS = 5;
+const RESCUE = { on: true, title: 'Broken down? We bring you home.', text: 'Call us and tell us where you are. Our recovery lorry comes to you.', note: '', phone: '', whatsapp: '', hours: '', area: '', images: [],
+  steps: [{ k: 'We come to you', v: 'Send your location. The lorry drives to you and stops in front of your vehicle.' }, { k: 'The bed comes down', v: 'It slides back and tips to the road, low enough for a small car.' }, { k: 'The winch does the work', v: 'A steel cable pulls your vehicle on slowly. No pushing and no engine needed.' }, { k: 'Up and secured', v: 'The bed lifts and slides home, and your vehicle is tied down for the road.' }, { k: 'Off to where you need', v: 'To your garage or to your home. Call us now and we will be on our way.' }] };
+export function normRescue(o) {
+  const r = { ...RESCUE, ...(o || {}) }, st = arr(r.steps, RESCUE_STEPS);
+  return { on: r.on !== false, title: str(r.title, 120) || RESCUE.title, text: str(r.text, 200), note: str(r.note, 1500), phone: str(r.phone, 24), whatsapp: str(r.whatsapp, 24), hours: str(r.hours, 80), area: str(r.area, 80), images: arr(r.images, 8),
+    steps: RESCUE.steps.map((d, i) => ({ k: str(st[i] && st[i].k, 40) || d.k, v: st[i] ? str(st[i].v, 80) : d.v })) };
+}
+export function rescueFromItem(i) {
+  if (!i) return normRescue();
+  const at = k => (i.specs.find(s => s.k === '@' + k) || { v: '' }).v;
+  return normRescue({ on: i.hire, title: i.name, text: i.summary, note: i.description, phone: at('phone'), whatsapp: at('whatsapp'), hours: at('hours'), area: at('area'), images: i.images, steps: i.specs.filter(s => s.k[0] !== '@') });
+}
+export const rescueToItem = r => ({ id: RESCUE_ID, name: r.title, section: 'transport', category: '', summary: r.text, description: r.note, sls: false, badge: '', images: r.images, visible: true, featured: false, hire: r.on, order: 0, colors: [],
+  specs: r.steps.map(s => ({ k: s.k, v: s.v })).concat(['phone', 'whatsapp', 'hours', 'area'].filter(k => r[k]).map(k => ({ k: '@' + k, v: r[k] }))) });
 const byOrder = (a, b) => (a.order - b.order) || a.name.localeCompare(b.name);
 export function normAll(raw) {
+  const items = (raw.items || []).map(normItem).filter(i => i.id && i.name).sort(byOrder);
   return {
+    rescue: rescueFromItem(items.find(i => i.id === RESCUE_ID)),
     settings: normSettings(raw.settings), home: normHome(raw.home), about: normAbout(raw.about), transport: normTransport(raw.transport),
     categories: (raw.categories || []).map(normCategory).filter(c => c.id && c.name).sort(byOrder),
-    items: (raw.items || []).map(normItem).filter(i => i.id && i.name).sort(byOrder),
+    items: items.filter(i => i.id !== RESCUE_ID),
   };
 }
 const defaultsRaw = () => JSON.parse(JSON.stringify(DEFAULTS));
