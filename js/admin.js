@@ -1,11 +1,11 @@
 // Kawya Group admin page.
 import {
-  MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport, normRescue, rescueToItem, RESCUE_ID, normCover, coverToItem, COVER_ID, normTiles, tilesToItem, TILES_ID, TILE_KEYS,
+  MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport, normRescue, rescueToItem, RESCUE_ID, normCover, coverToItem, COVER_ID, normTiles, tilesToItem, TILES_ID, TILE_KEYS, normShot, shotToItem, galleryToItem, normGalleryPage, GALLERY_ID,
   safeImg, ID_RE, newId, model3d, modelPic, str, mapEmbed, safeMapLink, digits,
   getMedia, normColors, packSpecs, packImgs, unpackImgs, MAX_COLORS, MAX_SPECS,
-} from './data.js?v=202612270018';
-import { h } from './ui.js?v=202612270018';
-import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612270018';
+} from './data.js?v=202612270159';
+import { h } from './ui.js?v=202612270159';
+import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612270159';
 
 // Refuse to run inside a frame (clickjacking protection; GitHub Pages cannot send frame-ancestors headers).
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Admin cannot be framed'); }
@@ -25,6 +25,7 @@ const ICON = {
   about: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6.5 8-6.5s7 2 8 6.5"/>',
   rescue: '<path d="M2 15h13V9M15 9h3.5L22 13v2h-7M2 15l9-7"/><circle cx="6" cy="17.5" r="2"/><circle cx="18" cy="17.5" r="2"/>',
   transport: '<path d="M2 6h11v10H2zM13 9h4.5l3.5 4v3h-8"/><circle cx="6" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/>',
+  gallery: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.7"/><path d="M4 17.5l5-4.5 3.5 3 3.5-4 5 5"/>', first: '<path d="M5 4h14M6 14l6-6 6 6M12 8v12"/>',
   contact: '<path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
   account: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
   out: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10"/>',
@@ -423,8 +424,8 @@ function loginScreen() {
 /* ------------------------------------------------------------------ */
 /* Shell                                                               */
 /* ------------------------------------------------------------------ */
-const NAV = [['overview', 'Overview'], ['items', 'Products & vehicles'], ['categories', 'Categories'], ['home', 'Home page'], ['about', 'About us'], ['transport', 'Transport page'], ['rescue', 'Breakdown service'], ['contact', 'Contact details'], ['account', 'Account']];
-const PAGES = { overview: pOverview, items: pItems, categories: pCategories, home: pHome, about: pAbout, transport: pTransport, rescue: pRescue, contact: pContact, account: pAccount };
+const NAV = [['overview', 'Overview'], ['items', 'Products & vehicles'], ['categories', 'Categories'], ['home', 'Home page'], ['about', 'About us'], ['transport', 'Transport page'], ['rescue', 'Breakdown service'], ['gallery', 'Gallery'], ['contact', 'Contact details'], ['account', 'Account']];
+const PAGES = { overview: pOverview, items: pItems, categories: pCategories, home: pHome, about: pAbout, transport: pTransport, rescue: pRescue, gallery: pGallery, contact: pContact, account: pAccount };
 let mainEl = null;
 function shell() {
   app.className = 'shell';
@@ -882,6 +883,80 @@ function pTransport() {
     { title: 'Top of the page', fields: [['title', f.title], ['intro', f.intro], ['points', f.points]] },
     { title: 'Two services', fields: [['deliveryTitle', f.deliveryTitle], ['deliveryText', f.deliveryText], ['hireTitle', f.hireTitle], ['hireText', f.hireText]] },
   ], v => ({ ...v, points: v.points.map(x => x.p) }), normTransport);
+}
+// Gallery: photos are uploaded at once; words, order and hiding are kept by "Save changes".
+const TAB_NAME = { concrete: 'Concrete yard', transport: 'Transport', hardware: 'Hardware' };
+function pGallery() {
+  const G = D.gallery, docOf = p => itemDoc(shotToItem(normShot(p))), pageDoc = g => itemDoc(galleryToItem(normGalleryPage(g)));
+  let list = G.photos.map(p => ({ ...p })), saved = new Map(list.map(p => [p.id, JSON.stringify(docOf(p))]));
+  const file = h('input', { type: 'file', accept: OK_TYPES.join(','), multiple: true, hidden: true });
+  const add = h('button', { class: 'b dark', type: 'button', onclick: () => file.click() }, '+ Add photos');
+  top('Gallery', 'Photos with their own title and description. New photos come first.', viewSite('#/gallery'), add);
+  const f = { on: toggleF('Show the Gallery page on the website', G.on), small: textF('Small line above the title', G.small, { max: 120 }), title: textF('Title', G.title, { max: 120 }), intro: textF('Text under the title (optional)', G.intro, { max: 600, area: true }) };
+  const into = h('select', { 'aria-label': 'Tab for new photos' }, SECTIONS.map(s => h('option', { value: s }, TAB_NAME[s]))), say = h('p', { class: 'gsay', 'aria-live': 'polite' });
+  const rows = h('div', { class: 'gl' }), count = h('small');
+  const grid = h('div', { class: 'grid' }, wd('Top of the page', Object.values(f).map(x => x.el)),
+    wd('Add photos', [h('p', { class: 'sub' }, 'Pick one photo or many at the same time. Then write a title and a description for each one below.'), h('label', { class: 'f' }, h('span', null, 'Put new photos in this tab'), into), h('button', { class: 'b pri', type: 'button', onclick: () => file.click() }, '+ Add photos'), say, file]));
+  const btn = h('button', { class: 'b pri' }, 'Save changes');
+  saveBar = h('div', { class: 'savebar clean' }, h('div', { class: 'in2' }, h('span', null, 'Unsaved changes'), btn));
+  mainEl.append(grid, h('div', { class: 'gtop' }, h('h2', null, 'Photos'), count), rows, saveBar);
+  grid.addEventListener('input', e => { if (e.target !== into && e.target !== file) markDirty(); }); grid.addEventListener('change', e => { if (e.target !== into && e.target !== file) markDirty(); });
+  const page = () => ({ on: f.on.get(), small: f.small.get(), title: f.title.get(), intro: f.intro.get() });
+  const keep = () => { D.gallery = { ...D.gallery, photos: list.map(p => ({ ...p })) }; };
+  // the sample photos live in the code until the first change, then they become ordinary photos
+  async function real() {
+    if (D.gallery.saved) return;
+    const ops = [{ col: 'items', id: GALLERY_ID, data: pageDoc(G) }, ...G.photos.map(p => ({ col: 'items', id: p.id, data: docOf(p) }))];
+    for (let i = 0; i < ops.length; i += 15) await api.batch(ops.slice(i, i + 15));
+    D.gallery.saved = true;
+  }
+  function draw() {
+    count.textContent = list.length + (list.length === 1 ? ' photo' : ' photos');
+    rows.replaceChildren(...(list.length ? list.map((p, i) => {
+      const im = h('img', { alt: '', loading: 'lazy' }), o = p.images[0] || {}; if (o.t) im.src = safeImg(o.t); else if (o.m) getMedia(o.m).then(u => { if (u) im.src = u; });
+      const t = h('input', { maxlength: '120', placeholder: 'Title', 'aria-label': 'Title of photo ' + (i + 1), value: p.title }), d = h('textarea', { maxlength: '1000', rows: '3', placeholder: 'Description', 'aria-label': 'Description of photo ' + (i + 1) }); d.value = p.text;
+      const s = h('select', { 'aria-label': 'Tab of photo ' + (i + 1) }, SECTIONS.map(k => h('option', { value: k, selected: k === p.section }, TAB_NAME[k])));
+      t.addEventListener('input', () => { p.title = t.value; markDirty(); }); d.addEventListener('input', () => { p.text = d.value; markDirty(); }); s.addEventListener('change', () => { p.section = s.value; markDirty(); });
+      const to = j => { list.splice(j, 0, list.splice(i, 1)[0]); markDirty(); draw(); };
+      return h('div', { class: 'gr' + (p.visible ? '' : ' off') }, h('div', { class: 'gth' }, im, p.visible ? null : h('span', null, 'Hidden')), h('div', { class: 'gf' }, t, d, h('div', { class: 'gb' }, s, h('div', { class: 'acts' },
+        i ? ib('first', 'Move to the top', () => to(0)) : null, i ? ib('up', 'Move up', () => to(i - 1)) : null, i < list.length - 1 ? ib('down', 'Move down', () => to(i + 1)) : null,
+        ib(p.visible ? 'eye' : 'eyeoff', p.visible ? 'Hide from website' : 'Show on website', () => { p.visible = !p.visible; markDirty(); draw(); }),
+        ib('del', 'Delete', () => remove(p), 'red')))));
+    }) : [h('div', { class: 'emptyl' }, 'No photos yet. Press “Add photos”.')]));
+  }
+  async function remove(p) {
+    if (!(await confirmBox('Delete this photo?', (p.title ? '“' + p.title + '” ' : 'It ') + 'will be removed from the website. This cannot be undone.'))) return;
+    try { await real(); await api.removeDoc('items', p.id); await dropMedia(mediaIds(p.images)); list = list.filter(x => x !== p); saved.delete(p.id); keep(); draw(); toast('Photo deleted.'); } catch (e) { toast(errMsg(e), true); }
+  }
+  let busy = false;
+  file.addEventListener('change', async () => {
+    const files = [...file.files]; file.value = ''; if (!files.length || busy) return;
+    busy = true; add.disabled = true; let ok = 0; const bad = [];
+    try {
+      await real();
+      for (const [n, x] of files.entries()) {
+        say.textContent = 'Uploading ' + (n + 1) + ' of ' + files.length + '. Keep this page open.'; const ids = [];
+        try {
+          const bmp = await decode(x); ids.push(await api.addMedia(encode(bmp, 900, 150000))); ids.push(await api.addMedia(encode(bmp, 1900, 620000)));
+          const p = normShot({ id: 'gal-' + newId(), title: '', text: '', section: into.value, r: bmp.width / bmp.height, images: ids.map(m => ({ t: '', m })), order: Math.min(1, ...list.map(q => q.order)) - 1 });
+          await api.saveDoc('items', p.id, docOf(p)); list.unshift(p); saved.set(p.id, JSON.stringify(docOf(p))); keep(); draw(); ok++;
+        } catch (e) { await dropMedia(ids); bad.push(x.name + ': ' + errMsg(e)); }
+      }
+    } catch (e) { bad.push(errMsg(e)); }
+    busy = false; add.disabled = false; say.textContent = (ok ? ok + (ok === 1 ? ' photo' : ' photos') + ' added. Write the titles and descriptions below, then press Save changes. ' : '') + bad.join(' ');
+    if (ok) toast(ok + (ok === 1 ? ' photo added.' : ' photos added.')); if (bad.length) toast(bad[0], true);
+  });
+  btn.addEventListener('click', async () => {
+    btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      await real(); const g = normGalleryPage(page()); list.forEach((p, i) => { p.order = i + 1; });
+      const ops = [{ col: 'items', id: GALLERY_ID, data: pageDoc(g) }]; list.forEach(p => { const x = docOf(p); if (JSON.stringify(x) !== saved.get(p.id)) ops.push({ col: 'items', id: p.id, data: x }); });
+      for (let i = 0; i < ops.length; i += 15) await api.batch(ops.slice(i, i + 15));
+      saved = new Map(list.map(p => [p.id, JSON.stringify(docOf(p))])); Object.assign(D.gallery, g); keep(); markClean(); toast('Saved. The website now shows the changes.');
+    } catch (e) { toast(errMsg(e), true); }
+    btn.disabled = false; btn.textContent = 'Save changes';
+  });
+  draw();
 }
 function pRescue() {
   const B = D.rescue;

@@ -30,6 +30,8 @@ const P = {
   fb: '<path d="M14 8h3V4h-3a4 4 0 0 0-4 4v2H7v4h3v7h4v-7h3l1-4h-4V8z"/>',
   filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  left: '<path d="M19 12H5M11 6l-6 6 6 6"/>', right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.7"/><path d="M4 17.5l5-4.5 3.5 3 3.5-4 5 5"/>',
   home: '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>',
   list: '<path d="M9 4h6v3H9z"/><path d="M15 5.5h3V21H6V5.5h3M12 11v6M9 14h6"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6.5 8-6.5s7 2 8 6.5"/>',

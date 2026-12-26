@@ -1,6 +1,6 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d, COVER_PHOTO } from './data.js?v=202612270018';
-import { h, icon } from './ui.js?v=202612270018';
-import { initQuote, addToQuote } from './quote.js?v=202612270018';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d, COVER_PHOTO } from './data.js?v=202612270159';
+import { h, icon } from './ui.js?v=202612270159';
+import { initQuote, addToQuote } from './quote.js?v=202612270159';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -21,7 +21,7 @@ function parseRoute() {
   const q = new URLSearchParams(qs || '');
   return { name: parts[0] || 'home', parts, q };
 }
-const PAGES = { home: pageHome, about: pageAbout, products: pageProducts, item: pageItem, transport: pageTransport, contact: pageContact };
+const PAGES = { home: pageHome, about: pageAbout, products: pageProducts, item: pageItem, transport: pageTransport, gallery: pageGallery, contact: pageContact };
 
 let lastRouteKey = '';
 // Going back (browser button, phone gesture or the Back link) returns to the same place in the list.
@@ -56,13 +56,14 @@ async function render(opts = {}) {
 }
 function titleFor(r) {
   if (r.name === 'item') { const it = S.items.find(i => i.id === r.parts[1]); return it ? it.name : 'Product'; }
-  return { home: 'Concrete Yard, Transport & Hardware', about: 'About us', products: 'Products', transport: 'Transport service', contact: 'Contact us' }[r.name] || 'Kawya Group';
+  return { home: 'Concrete Yard, Transport & Hardware', about: 'About us', products: 'Products', transport: 'Transport service', gallery: 'Gallery', contact: 'Contact us' }[r.name] || 'Kawya Group';
 }
 
 /* ------------------------------------------------------------------ */
 /* Nav                                                                 */
 /* ------------------------------------------------------------------ */
 function setActive(name) {
+  document.querySelectorAll('[data-route=gallery]').forEach(a => { a.hidden = !S.gallery.on; });
   document.querySelectorAll('[data-route]').forEach(a => a.classList.toggle('on', a.dataset.route === name));
   movePill();
 }
@@ -154,7 +155,7 @@ function media(o, alt = '', spin = false) {
   const el = h('product-3d', { label: alt, spin });
   el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
   el.setAttribute('src', 'assets/models/' + id + '.glb');
-  viewer3d = viewer3d || import('./product-3d.js?v=202612270018').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612270159').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
   return el;
 }
@@ -633,6 +634,53 @@ function rescue(v) {
   if (facts.length || B.note || B.images.length) v.append(h('section', { class: 'sec wrap rinfo' }, facts.length || B.note ? h('div', { class: 'rfacts' }, B.note ? R(h('p', { class: 'rnote' }, B.note), '') : null, facts.map(f => R(h('div', null, h('span', null, f[0]), h('b', null, f[1])), ''))) : null,
     B.images.length ? h('div', { class: 'rpics' }, B.images.map(o => R(h('div', null, pic(o, 'Our recovery lorry')), 'scale'))) : null));
 }
+// Gallery: a wall of photos with their words below. Each photo goes to the shortest column, so the newest stay at the top.
+const TAB_LABEL = { concrete: 'Concrete yard', transport: 'Transport', hardware: 'Hardware' };
+function pageGallery(v, r) {
+  const G = S.gallery, all = G.photos.filter(p => p.visible);
+  const tabs = SECTIONS.filter(k => all.some(p => p.section === k)); let tab = '', cols = 0, shown = all;
+  const bar = tabs.length > 1 ? h('div', { class: 'gtabs', role: 'group', 'aria-label': 'Show' }, ['', ...tabs].map(k => h('button', { type: 'button', 'data-k': k, onclick: () => { tab = k; lay(true); } }, k ? TAB_LABEL[k] : 'All'))) : null;
+  const wall = h('div', { class: 'gwall wrap' });
+  v.append(h('section', { class: 'ghead wrap' }, h('h1', null, G.small ? words('span', G.small, 'serif', .05) : null, words('span', G.title, '', .15)), G.intro ? R(h('p', null, G.intro), '', .3) : null, bar ? R(bar, '', .35) : null), wall);
+  // photos are fetched only when they come near the screen
+  const near = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; near.unobserve(e.target); const im = e.target, p = im._p, o = p.images[0]; im.addEventListener('load', () => im.classList.add('in'), { once: true }); fullSrc(o).then(src => { if (src) im.src = src; }); }), { rootMargin: '900px 0px' });
+  const cards = new Map(all.map(p => {
+    const im = h('img', { alt: p.title || 'Photo from the gallery', decoding: 'async' }); im._p = p; near.observe(im);
+    const box = h('button', { class: 'gpic', type: 'button', 'aria-label': 'Open ' + (p.title || 'photo'), onclick: () => viewer(shown, shown.indexOf(p), box) }, im); box.style.aspectRatio = Math.max(.62, Math.min(1.9, p.r));
+    return [p, h('figure', { class: 'gcard' }, box, p.title || p.text ? h('figcaption', null, p.title ? h('b', null, p.title) : null, p.text ? h('span', null, p.text) : null) : null)];
+  }));
+  function lay(force) {
+    const n = innerWidth >= 1100 ? 4 : innerWidth >= 720 ? 3 : 2; if (n === cols && !force) return; cols = n;
+    shown = tab ? all.filter(p => p.section === tab) : all;
+    if (bar) bar.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === tab)));
+    const cs = Array.from({ length: n }, () => ({ el: h('div', { class: 'gcol' }), y: 0 }));
+    shown.forEach(p => { const c = cs.reduce((a, b) => (b.y < a.y - .02 ? b : a)); c.el.append(cards.get(p)); c.y += 1 / Math.max(.62, Math.min(1.9, p.r)) + .16 + Math.min(3, Math.ceil(p.text.length / 34)) * .07; });
+    wall.style.setProperty('--n', n); wall.replaceChildren(...(shown.length ? cs.map(c => c.el) : [h('p', { class: 'gnone' }, 'New photos are coming soon.')]));
+  }
+  lay(true); const again = () => lay(); addEventListener('resize', again);
+  cleanup.push(() => { removeEventListener('resize', again); near.disconnect(); const g = $('.gv'); if (g) g.remove(); });
+}
+// one photo, large, with its words; arrows, keys and a swipe go to the next one
+function viewer(list, i, from) {
+  const im = h('img', { alt: '' }), name = h('b'), text = h('p'), at = h('span', { class: 'gat' }), many = list.length > 1; let my = 0;
+  const go = d => { i = (i + d + list.length) % list.length; draw(); };
+  const btn = (cls, label, path, fn) => { const b = h('button', { class: cls, type: 'button', 'aria-label': label, onclick: fn }); b.append(icon(path)); return b; };
+  const box = h('div', { class: 'gv', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Photo', tabindex: '-1' }, h('div', { class: 'gstage' }, im), h('div', { class: 'gcap' }, h('div', null, name, text), many ? at : null),
+    btn('gx', 'Close', 'close', () => close()), many ? btn('gprev', 'Previous photo', 'left', () => go(-1)) : null, many ? btn('gnext', 'Next photo', 'right', () => go(1)) : null);
+  async function draw() {
+    const p = list[i], t = ++my; name.textContent = p.title; name.hidden = !p.title; text.textContent = p.text; text.hidden = !p.text; at.textContent = (i + 1) + ' of ' + list.length; im.alt = p.title || 'Photo from the gallery';
+    im.style.aspectRatio = p.r; im.classList.add('wait');
+    const set = src => { if (t === my && src && im.src !== src) { im.src = src; im.classList.remove('wait'); } };
+    set(await fullSrc(p.images[0])); if (p.images[1]) set(await fullSrc(p.images[1]));
+    if (many && t === my) { const q = list[(i + 1) % list.length]; fullSrc(q.images[1] || q.images[0]); }
+  }
+  const key = e => { if (e.key === 'Escape') close(); else if (many && e.key === 'ArrowRight') go(1); else if (many && e.key === 'ArrowLeft') go(-1); else if (e.key === 'Tab') { const f = [...box.querySelectorAll('button')], k = f.indexOf(document.activeElement); e.preventDefault(); f[(k + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); } };
+  const close = () => { removeEventListener('keydown', key); document.documentElement.classList.remove('gopen'); box.remove(); if (from) from.focus({ preventScroll: true }); };
+  box.addEventListener('click', e => { if (e.target === box || e.target.classList.contains('gstage')) close(); });
+  let sx = null, sy = 0; box.addEventListener('touchstart', e => { sx = e.touches.length === 1 ? e.touches[0].clientX : null; sy = e.touches[0].clientY; }, { passive: true });
+  box.addEventListener('touchend', e => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null; if (many && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) go(dx < 0 ? 1 : -1); else if (dy > 110 && Math.abs(dy) > Math.abs(dx) * 1.5 && !text.contains(e.target)) close(); });
+  addEventListener('keydown', key); document.documentElement.classList.add('gopen'); document.body.append(box); box.focus({ preventScroll: true }); cleanup.push(close); draw();
+}
 function pageTransport(v) {
   const T = S.transport;
   const fleet = S.items.filter(i => i.section === 'transport');
@@ -773,7 +821,7 @@ function renderChrome() {
   $('#foot').replaceChildren(h('div', { class: 'wrap' },
     h('div', { class: 'cols' },
       h('div', null, h('img', { class: 'logo', src: 'assets/img/logo.svg', alt: 'Kawya Group' }), h('p', null, 'SLS certified concrete products, transport and hardware, from one trusted yard.')),
-      h('div', null, h('h4', null, 'Explore'), h('a', { href: '#/' }, 'Home'), h('a', { href: '#/about' }, 'About us'), h('a', { href: '#/products' }, 'Products'), h('a', { href: '#/transport' }, 'Transport'), h('a', { href: '#/contact' }, 'Contact')),
+      h('div', null, h('h4', null, 'Explore'), h('a', { href: '#/' }, 'Home'), h('a', { href: '#/about' }, 'About us'), h('a', { href: '#/products' }, 'Products'), h('a', { href: '#/transport' }, 'Transport'), S.gallery.on ? h('a', { href: '#/gallery' }, 'Gallery') : null, h('a', { href: '#/contact' }, 'Contact')),
       h('div', null, h('h4', null, 'Products'), SECTIONS.map(k => h('a', { href: k === 'transport' ? '#/transport' : '#/products/' + k }, S.home.sections[k].title))),
       h('div', null, h('h4', null, 'Contact'), C.phones.slice(0, 3).map(p => h('a', { href: telHref(p.number) }, p.number)), wa ? h('a', { href: wa, target: '_blank', rel: 'noopener noreferrer' }, 'WhatsApp') : null, h('a', { href: dirLink(), target: '_blank', rel: 'noopener noreferrer' }, C.address))),
     h('div', { class: 'big', 'aria-hidden': 'true' }, 'Kawya Group'),

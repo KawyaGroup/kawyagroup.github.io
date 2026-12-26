@@ -2,7 +2,7 @@
 // - Firebase Firestore when js/firebase-config.js is filled in.
 // - "demo" mode on localhost when Firebase is not set up (data kept in this browser only, for testing).
 // - Built-in defaults otherwise.
-import { FIREBASE_CONFIG } from './firebase-config.js?v=202612270018';
+import { FIREBASE_CONFIG } from './firebase-config.js?v=202612270159';
 
 export const FB_VERSION = '10.12.2';
 export const fbReady = () => !!FIREBASE_CONFIG.apiKey && !String(FIREBASE_CONFIG.apiKey).startsWith('PASTE');
@@ -263,14 +263,36 @@ export const TILES_ID = 'hometiles', TILE_KEYS = ['concrete', 'transport', 'hard
 export function normTiles(o) { const l = Array.isArray(o && o.images) ? o.images : []; return { images: TILE_KEYS.map(k => l.find(x => x && x.label === k)).filter(Boolean) }; }
 export const tilesToItem = t => ({ id: TILES_ID, name: 'Home page cards', section: 'concrete', category: '', summary: '', description: '', specs: [], sls: false, badge: '', images: t.images, visible: true, featured: false, hire: false, order: 0, colors: [] });
 const coverFromItem = i => normCover(i && { on: i.hire, strength: i.order, images: i.images });
+// Gallery page. It also lives in "items", so the database rules stay the same.
+//   id "gallery": the page itself (name = title, summary = small line above it, description = intro, hire = shown on the website)
+//   id "gal-...": one photo (name = title, description = text, section = tab, specs @r = width / height, hire = has no title,
+//                 images = a middle size for the wall, then the large one). Both sizes are in "media", so opening the site never loads them.
+export const GALLERY_ID = 'gallery', SHOT_ID = /^gal-/;
+const GALLERY = { on: true, small: 'A look around', title: 'Our yard and our work', intro: '' };
+const SHOTS = [['pipes', 'Hume pipes', 'Stacked and ready for road and drain work.', 1.5], ['columns', 'Concrete columns', 'Moulded posts in many patterns.', .667], ['loading', 'Loading day', 'A forklift loading a long vehicle.', 1.5, 'transport'], ['pots', 'Garden pots', 'Many shapes, sizes and colours.', 1.5],
+  ['pavers', 'Red cobble pavers', 'Interlocking pavers with a clean edge.', .667], ['crane', 'Boom truck at work', 'Heavy loads lifted straight off the lorry.', .667, 'transport'], ['blocks', 'Cement blocks', 'Rows of blocks drying in the yard.', 1.5], ['elephants', 'Elephant statues', 'Concrete statues for gardens.', 1.5],
+  ['rings', 'Well rings', 'Concrete rings for wells and pits.', .667], ['forklift', 'Forklift', 'Moving pallets in the yard.', .667, 'transport'], ['pot', 'Textured pot', 'Deep blue finish.', .667], ['fan', 'Fan pavers', 'For round paths and courtyards.', .667]];
+export function normShot(o) {
+  const r = Number(o.r);
+  return { id: str(o.id, 40), title: str(o.title, 120).trim(), text: str(o.text, 1000), section: SECTIONS.includes(o.section) ? o.section : 'concrete', r: r > .2 && r < 6 ? Math.round(r * 1000) / 1000 : 1, images: (Array.isArray(o.images) ? o.images : []).map(img).filter(x => x.t || x.m).slice(0, 2), visible: o.visible !== false, order: Number(o.order) || 0 };
+}
+export const shotToItem = p => ({ id: p.id, name: p.title || 'Photo', section: p.section, category: '', summary: '', description: p.text, specs: [{ k: '@r', v: String(p.r) }], sls: false, badge: '', images: p.images, visible: p.visible, featured: false, hire: !p.title, order: p.order, colors: [] });
+export const galleryToItem = g => ({ id: GALLERY_ID, name: g.title || GALLERY.title, section: 'concrete', category: '', summary: g.small, description: g.intro, specs: [], sls: false, badge: '', images: [], visible: true, featured: false, hire: g.on, order: 0, colors: [] });
+export const normGalleryPage = g => ({ on: g.on !== false, small: str(g.small, 120), title: str(g.title, 120) || GALLERY.title, intro: str(g.intro, 600) });
+function galleryFrom(items) {
+  const page = items.find(i => i.id === GALLERY_ID), mine = items.filter(i => SHOT_ID.test(i.id));
+  if (!page && !mine.length) return { ...GALLERY, saved: false, photos: SHOTS.map(([f, title, text, r, section], i) => normShot({ id: 'gal-start-' + f, title, text, r, section, images: [{ t: 'assets/gallery/' + f + '.webp', m: '' }], order: i + 1 })) };
+  return { ...normGalleryPage(page ? { on: page.hire, small: page.summary, title: page.name, intro: page.description } : GALLERY), saved: true,
+    photos: mine.map(i => normShot({ id: i.id, title: i.hire ? '' : i.name, text: i.description, section: i.section, r: (i.specs.find(s => s.k === '@r') || {}).v, images: i.images, visible: i.visible, order: i.order })).sort((a, b) => a.order - b.order) };
+}
 const byOrder = (a, b) => (a.order - b.order) || a.name.localeCompare(b.name);
 export function normAll(raw) {
   const items = (raw.items || []).map(normItem).filter(i => i.id && i.name).sort(byOrder);
   return {
-    rescue: rescueFromItem(items.find(i => i.id === RESCUE_ID)), cover: coverFromItem(items.find(i => i.id === COVER_ID)), tiles: normTiles(items.find(i => i.id === TILES_ID)),
+    rescue: rescueFromItem(items.find(i => i.id === RESCUE_ID)), cover: coverFromItem(items.find(i => i.id === COVER_ID)), tiles: normTiles(items.find(i => i.id === TILES_ID)), gallery: galleryFrom(items),
     settings: normSettings(raw.settings), home: normHome(raw.home), about: normAbout(raw.about), transport: normTransport(raw.transport),
     categories: (raw.categories || []).map(normCategory).filter(c => c.id && c.name).sort(byOrder),
-    items: items.filter(i => ![RESCUE_ID, COVER_ID, TILES_ID].includes(i.id)),
+    items: items.filter(i => ![RESCUE_ID, COVER_ID, TILES_ID, GALLERY_ID].includes(i.id) && !SHOT_ID.test(i.id)),
   };
 }
 const defaultsRaw = () => JSON.parse(JSON.stringify(DEFAULTS));
