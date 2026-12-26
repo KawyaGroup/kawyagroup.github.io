@@ -1,6 +1,6 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261601';
-import { h, icon } from './ui.js?v=202612261601';
-import { initQuote, addToQuote } from './quote.js?v=202612261601';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261629';
+import { h, icon } from './ui.js?v=202612261629';
+import { initQuote, addToQuote } from './quote.js?v=202612261629';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -154,7 +154,7 @@ function media(o, alt = '', spin = false) {
   const el = h('product-3d', { label: alt, spin });
   el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
   el.setAttribute('src', 'assets/models/' + id + '.glb');
-  viewer3d = viewer3d || import('./product-3d.js?v=202612261601').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612261629').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
   return el;
 }
@@ -171,6 +171,57 @@ function itemCard(it, i = 0) {
       it.section === 'transport' ? h('span', { class: 'view', 'aria-hidden': 'true' }) : h('button', { class: 'qplus', type: 'button', title: 'Add to quotation', 'aria-label': 'Add ' + it.name + ' to quotation', onclick: e => { e.preventDefault(); e.stopPropagation(); addToQuote(it); } }, icon('list'))));
   card.style.setProperty('--d', Math.min(i, 12) * 0.05 + 's');
   return card;
+}
+// A row of cards that drifts by itself in an endless loop. Drag it with the mouse or a finger; it rests while someone looks at it.
+function loopRow(items) {
+  const track = h('div', { class: 'ltrack' }), box = h('div', { class: 'loop' }, track);
+  const make = copy => items.map(it => {
+    const c = itemCard(it); c.querySelectorAll('product-3d').forEach(e => e.setAttribute('still', ''));
+    if (copy) { c.setAttribute('aria-hidden', 'true'); c.tabIndex = -1; c.querySelectorAll('button').forEach(b => { b.tabIndex = -1; }); }
+    return c;
+  });
+  const first = make(false); track.append(...first);
+  let set = 0, loop = false, x = 0, v = 0, drag = null, moved = false, hover = false, wait = 0, last = 0, raf = 0, seen = false;
+  const measure = () => {
+    const gap = parseFloat(getComputedStyle(track).columnGap) || 0, w = first.length * (first[0].offsetWidth + gap); if (!w) return;
+    set = w; loop = first.length > 1 && w - gap > box.clientWidth * .98;
+    const need = loop ? Math.ceil(box.clientWidth / w) + 1 : 1;
+    while (track.children.length < need * first.length) track.append(...make(true));
+    while (track.children.length > need * first.length) track.lastChild.remove();
+    if (!loop) x = 0; place();
+  };
+  const place = () => { if (loop) x = ((x % set) + set) % set; track.style.transform = `translate3d(${-x}px,0,0)`; };
+  const tick = t => {
+    raf = 0; if (!seen || !loop) return;
+    const dt = Math.min(50, t - (last || t)) / 1000; last = t;
+    if (!drag) {
+      if (Math.abs(v) > 6) { x += v * dt; v *= Math.pow(.05, dt); wait = t + 900; }
+      else { v = 0; if (!reduce && !hover && t > wait && !document.querySelector('dialog[open]') && !box.contains(document.activeElement)) x += 30 * dt; }
+      place();
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  const run = () => { if (!raf) { last = 0; raf = requestAnimationFrame(tick); } };
+  box.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') hover = true; });
+  box.addEventListener('pointerleave', () => { hover = false; });
+  box.addEventListener('dragstart', e => e.preventDefault());
+  box.addEventListener('pointerdown', e => { if (e.button || !loop) return; drag = { id: e.pointerId, x: e.clientX, at: x, lx: e.clientX, lt: e.timeStamp }; v = 0; moved = false; });
+  box.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    if (!moved) { if (Math.abs(dx) < 7) return; moved = true; drag.x = e.clientX; try { box.setPointerCapture(e.pointerId); } catch (err) { /* finger already up */ } box.classList.add('drag'); return; }
+    x = drag.at - dx; const dt = Math.max(8, e.timeStamp - drag.lt); v = v * .6 + (-(e.clientX - drag.lx) / dt * 1000) * .4; drag.lx = e.clientX; drag.lt = e.timeStamp; place();
+  });
+  const end = e => { if (!drag || e.pointerId !== drag.id) return; if (e.timeStamp - drag.lt > 90) v = 0; v = Math.max(-2600, Math.min(2600, v)); drag = null; wait = performance.now() + 1500; box.classList.remove('drag'); };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  box.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);          // the end of a drag is not a click
+  box.addEventListener('wheel', e => { if (loop && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); x += e.deltaX; wait = performance.now() + 1500; place(); } }, { passive: false });
+  box.addEventListener('scroll', () => { box.scrollLeft = 0; });
+  track.addEventListener('focusin', e => { const c = e.target.closest('.pcard'); if (!c || !c.matches(':focus-visible, :has(:focus-visible)')) return; box.scrollLeft = 0; x = c.offsetLeft - 8; place(); });
+  const ro = new ResizeObserver(measure); ro.observe(box);
+  const vis = new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) { measure(); run(); } }); vis.observe(box);
+  cleanup.push(() => { ro.disconnect(); vis.disconnect(); cancelAnimationFrame(raf); raf = 0; seen = false; });
+  return R(box, 'fade');
 }
 function lightbox(src) {
   if (!src) return;
@@ -221,7 +272,7 @@ function pageHome(v) {
   if (list.length) {
     v.append(h('section', { class: 'wrap', style: { paddingBottom: '40px' } },
       h('div', { class: 'rail-head' }, h('div', null, R(h('span', { class: 'eyebrow' }, 'From the yard'), ''), words('h2', 'Popular items', '', 0, 1)), R(arrowBtn('All products', '#/products', 'btn-light'), '', .1)),
-      h('div', { class: 'rail' }, list.map((it, i) => R(itemCard(it), '', i * .06)))));
+      loopRow(list)));
   }
 
   v.append(h('section', { class: 'sec wrap' }, R(h('div', { class: 'slsband' },
@@ -531,7 +582,7 @@ function pageItem(v, r) {
 
   const rel = S.items.filter(i => i.id !== it.id && i.section === it.section && (i.category === it.category || path.some(p => descendants(p.id).has(i.category)))).slice(0, 8);
   const more = rel.length ? rel : sib.filter(i => i.id !== it.id).slice(0, 8);
-  if (more.length) v.append(h('section', { class: 'sec wrap', style: { paddingBottom: '20px' } }, h('div', { class: 'rail-head' }, words('h2', 'You may also need', '', 0, 2)), h('div', { class: 'rail' }, more.map((x, i) => R(itemCard(x), '', i * .05)))));
+  if (more.length) v.append(h('section', { class: 'sec wrap', style: { paddingBottom: '20px' } }, h('div', { class: 'rail-head' }, words('h2', 'You may also need', '', 0, 2)), loopRow(more)));
   const onKey = e => { if (e.target.closest('input,textarea')) return; if (e.key === 'ArrowRight') show((cur + 1) % imgs.length); if (e.key === 'ArrowLeft') show((cur - 1 + imgs.length) % imgs.length); };
   addEventListener('keydown', onKey); cleanup.push(() => removeEventListener('keydown', onKey));
 }
