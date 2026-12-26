@@ -3,9 +3,9 @@ import {
   MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport,
   safeImg, ID_RE, newId, model3d, modelPic, str, mapEmbed, safeMapLink, digits,
   getMedia, normColors, packSpecs, packImgs, unpackImgs, MAX_COLORS, MAX_SPECS,
-} from './data.js?v=202612261629';
-import { h } from './ui.js?v=202612261629';
-import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612261629';
+} from './data.js?v=202612261708';
+import { h } from './ui.js?v=202612261708';
+import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612261708';
 
 // Refuse to run inside a frame (clickjacking protection; GitHub Pages cannot send frame-ancestors headers).
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Admin cannot be framed'); }
@@ -490,7 +490,7 @@ function pOverview() {
   });
   const tidy = h('div', { hidden: true }); g.append(tidy);
   fetch('assets/models/plan.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).then(plan => { const t = plan && tidyPlan(plan); if (!t || !(t.items.length || t.cats.length)) return;
-    tidy.replaceWith(wd('Tidy up products', [h('p', { class: 'sub', style: { margin: '0 0 16px' } }, `${t.cats.length} new categories, ${t.items.length} products to update. ${t.gone} products that are only another colour of the same design are hidden from the website, and their colours are added to the main product.`),
+    tidy.replaceWith(wd('Tidy up products', [h('p', { class: 'sub', style: { margin: '0 0 16px' } }, `${t.cats.length} new categories, ${t.items.length} products to update. ${t.gone ? t.gone + ' products that are only another colour of the same design are hidden from the website, and their colours are added to the main product. ' : ''}${t.back ? t.back + ' products with a different texture are shown as their own products again.' : ''}`),
       h('button', { class: 'b pri', onclick: async e => {
         e.target.disabled = true;
         try {
@@ -512,19 +512,23 @@ function pOverview() {
 function tidyPlan(plan) {
   const has = n => D.categories.find(c => c.section === 'concrete' && c.name.toLowerCase() === n.toLowerCase()), map = {}, cats = [];
   for (const c of plan.cats) { const old = D.categories.find(x => x.id === c.id) || has(c.name); if (old) map[c.id] = old.id; else { map[c.id] = c.id; cats.push({ id: c.id, name: c.name, section: 'concrete', parent: map[c.parent] || '', order: c.order }); } }
-  const byModel = m => D.items.filter(i => i.visible && i.images[0] && model3d(i.images[0]) === m), out = []; let gone = 0;
+  const byModel = (m, any) => D.items.filter(i => (any || i.visible) && i.images[0] && model3d(i.images[0]) === m), out = []; let gone = 0, back = 0;
+  const splitNow = new Set();   // another texture is another product: these were wrongly kept as a colour, and get their own place again
+  for (const [m, p] of Object.entries(plan.items)) { const it = byModel(m)[0]; if (it) (p.split || []).forEach(d => { if (it.colors.some(c => c.d === d)) splitNow.add(d); }); }
   for (const [m, p] of Object.entries(plan.items)) {
-    const it = byModel(m)[0]; if (!it) continue;
+    const it = byModel(m)[0] || (splitNow.has(m) ? byModel(m, true)[0] : null); if (!it) continue;
     const n = { ...it, category: it.category || map[p.cat] || '' };
+    if (!it.visible) { n.visible = true; back++; }
     if (p.colors) {
-      if (it.name === p.was) n.name = p.name;
-      if (!it.colors.length) n.colors = normColors(p.colors);
-      else { n.colors = it.colors.map(c => ({ ...c })); normColors(p.colors).filter(c => c.d).forEach(c => { const o = n.colors.find(x => x.n.toLowerCase() === c.n.toLowerCase() || x.d === c.d); if (o) o.d = o.d || c.d; else n.colors.push(c); }); n.colors = normColors(n.colors); }
+      if ([].concat(p.was || []).includes(it.name)) n.name = p.name;
+      const mine = it.colors.filter(c => !(p.split || []).includes(c.d)).map(c => (p.plain && c.d ? { ...c, d: '' } : c));
+      if (!mine.length) n.colors = normColors(p.colors);
+      else { n.colors = mine.map(c => ({ ...c })); normColors(p.colors).filter(c => c.d || (p.plain && it.colors.some(x => (p.split || []).includes(x.d)))).forEach(c => { const o = n.colors.find(x => x.n.toLowerCase() === c.n.toLowerCase() || (c.d && x.d === c.d)); if (o) o.d = o.d || c.d; else n.colors.push(c); }); n.colors = normColors(n.colors); }
     }
     if (JSON.stringify(itemDoc(n)) !== JSON.stringify(itemDoc(it))) out.push(n);
-    for (const j of p.join || []) { const d = byModel(j)[0]; if (d && d.id !== it.id && (n.colors || []).some(c => c.d === j)) { out.push({ ...d, category: d.category || map[p.cat] || '', visible: false }); gone++; } }
+    for (const j of p.join || []) { const d = byModel(j)[0]; if (d && d.id !== it.id && (n.colors || []).some(c => c.d === j || p.plain)) { out.push({ ...d, category: d.category || map[p.cat] || '', visible: false }); gone++; } }
   }
-  return { cats, items: out, gone };
+  return { cats, items: out, gone, back };
 }
 async function publishDefaults(catalogOnly = false) {
   const ops = [];
