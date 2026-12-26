@@ -1,6 +1,6 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261725';
-import { h, icon } from './ui.js?v=202612261725';
-import { initQuote, addToQuote } from './quote.js?v=202612261725';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612261744';
+import { h, icon } from './ui.js?v=202612261744';
+import { initQuote, addToQuote } from './quote.js?v=202612261744';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -154,7 +154,7 @@ function media(o, alt = '', spin = false) {
   const el = h('product-3d', { label: alt, spin });
   el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
   el.setAttribute('src', 'assets/models/' + id + '.glb');
-  viewer3d = viewer3d || import('./product-3d.js?v=202612261725').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612261744').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
   return el;
 }
@@ -300,7 +300,7 @@ function cta() {
 function curve(gallery) {
   const wrap = h('div', { class: 'curve', 'aria-label': 'Photos from our yard' });
   const stage = h('div', { class: 'stage' }); wrap.append(stage);
-  let imgs = gallery.slice(); while (imgs.length < 9) imgs = imgs.concat(gallery);
+  let imgs = gallery.slice(); while (imgs.length < 16) imgs = imgs.concat(gallery);
   const cards = imgs.map(o => { const c = h('figure', { class: 'card' }, pic(o, '')); stage.append(c); return c; });
   let off = 0, vel = 0, drag = null, raf = 0, W = 0, cw = 0, gap = 0;
   const measure = () => { W = wrap.clientWidth; cw = cards[0].offsetWidth || 200; gap = cw * 1.08; };
