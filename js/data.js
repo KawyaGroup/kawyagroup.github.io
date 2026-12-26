@@ -2,7 +2,7 @@
 // - Firebase Firestore when js/firebase-config.js is filled in.
 // - "demo" mode on localhost when Firebase is not set up (data kept in this browser only, for testing).
 // - Built-in defaults otherwise.
-import { FIREBASE_CONFIG } from './firebase-config.js?v=202612270002';
+import { FIREBASE_CONFIG } from './firebase-config.js?v=202612270018';
 
 export const FB_VERSION = '10.12.2';
 export const fbReady = () => !!FIREBASE_CONFIG.apiKey && !String(FIREBASE_CONFIG.apiKey).startsWith('PASTE');
@@ -258,15 +258,19 @@ export function normCover(o) {
   return { on: c.on !== false, strength: n >= 10 && n <= 100 ? n : 60, images: Array.isArray(c.images) ? c.images.slice(0, 1) : [{ t: COVER_PHOTO, m: '' }] };
 }
 export const coverToItem = c => ({ id: COVER_ID, name: 'Home page background', section: 'concrete', category: '', summary: '', description: '', specs: [], sls: false, badge: '', images: c.images, visible: true, featured: false, hire: c.on, order: c.strength, colors: [] });
+// Photos on the four cards of the home page. One special entry in "items" (id: hometiles); each photo's label says which card it is for.
+export const TILES_ID = 'hometiles', TILE_KEYS = ['concrete', 'transport', 'hardware', 'sls'];
+export function normTiles(o) { const l = Array.isArray(o && o.images) ? o.images : []; return { images: TILE_KEYS.map(k => l.find(x => x && x.label === k)).filter(Boolean) }; }
+export const tilesToItem = t => ({ id: TILES_ID, name: 'Home page cards', section: 'concrete', category: '', summary: '', description: '', specs: [], sls: false, badge: '', images: t.images, visible: true, featured: false, hire: false, order: 0, colors: [] });
 const coverFromItem = i => normCover(i && { on: i.hire, strength: i.order, images: i.images });
 const byOrder = (a, b) => (a.order - b.order) || a.name.localeCompare(b.name);
 export function normAll(raw) {
   const items = (raw.items || []).map(normItem).filter(i => i.id && i.name).sort(byOrder);
   return {
-    rescue: rescueFromItem(items.find(i => i.id === RESCUE_ID)), cover: coverFromItem(items.find(i => i.id === COVER_ID)),
+    rescue: rescueFromItem(items.find(i => i.id === RESCUE_ID)), cover: coverFromItem(items.find(i => i.id === COVER_ID)), tiles: normTiles(items.find(i => i.id === TILES_ID)),
     settings: normSettings(raw.settings), home: normHome(raw.home), about: normAbout(raw.about), transport: normTransport(raw.transport),
     categories: (raw.categories || []).map(normCategory).filter(c => c.id && c.name).sort(byOrder),
-    items: items.filter(i => i.id !== RESCUE_ID && i.id !== COVER_ID),
+    items: items.filter(i => ![RESCUE_ID, COVER_ID, TILES_ID].includes(i.id)),
   };
 }
 const defaultsRaw = () => JSON.parse(JSON.stringify(DEFAULTS));

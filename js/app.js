@@ -1,6 +1,6 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d, COVER_PHOTO } from './data.js?v=202612270002';
-import { h, icon } from './ui.js?v=202612270002';
-import { initQuote, addToQuote } from './quote.js?v=202612270002';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d, COVER_PHOTO } from './data.js?v=202612270018';
+import { h, icon } from './ui.js?v=202612270018';
+import { initQuote, addToQuote } from './quote.js?v=202612270018';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -154,7 +154,7 @@ function media(o, alt = '', spin = false) {
   const el = h('product-3d', { label: alt, spin });
   el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
   el.setAttribute('src', 'assets/models/' + id + '.glb');
-  viewer3d = viewer3d || import('./product-3d.js?v=202612270002').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612270018').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
   return el;
 }
@@ -263,13 +263,19 @@ function pageHome(v) {
 
   // Bento
   const img3 = H.gallery[2] || H.gallery[0];
+  // a card shows the owner's photo; without one it keeps its drawing (the concrete card: a yard photo)
+  const card = (key, cls, art, href, title, text, d, spare) => {
+    const own = S.tiles.images.find(o => o.label === key), cut = own && own.c, shot = own && !cut ? own : art ? null : spare;
+    const inside = shot ? h('div', { class: 'bg' }, pic(shot, '')) : cut ? pic(own, '', 'art') : art ? h('img', { class: 'art', src: 'assets/img/p-' + art + '.svg', alt: '' }) : null;
+    return R(h('a', { class: 'tile ' + cls + (shot ? ' photo' : cut && key === 'concrete' ? ' sand' : ''), href }, inside, h('span', { class: 'go' }), h('h3', null, title), h('p', null, text)), 'scale', d);
+  };
   const bento = h('section', { class: 'sec wrap' },
     h('div', { class: 'sec-head' }, words('h2', 'Everything your build needs, from one yard', '', 0, 3), R(h('p', null, 'Three businesses that work together, so your materials are made, moved and supplied by the same people.'), '', .2)),
     h('div', { class: 'bento' },
-      R(h('a', { class: 'tile photo big', href: '#/products/concrete' }, h('div', { class: 'bg' }, img3 ? pic(img3, '') : null), h('span', { class: 'go' }), h('h3', null, H.sections.concrete.title), h('p', null, H.sections.concrete.text)), 'scale'),
-      R(h('a', { class: 'tile sand', href: '#/transport' }, h('img', { class: 'art', src: 'assets/img/p-truck.svg', alt: '' }), h('span', { class: 'go' }), h('h3', null, H.sections.transport.title), h('p', null, H.sections.transport.text)), 'scale', .1),
-      R(h('a', { class: 'tile tan', href: '#/products/hardware' }, h('img', { class: 'art', src: 'assets/img/p-cement.svg', alt: '' }), h('span', { class: 'go' }), h('h3', null, H.sections.hardware.title), h('p', null, H.sections.hardware.text)), 'scale', .05),
-      R(h('a', { class: 'tile olive', href: '#/about' }, h('img', { class: 'art', src: 'assets/img/p-block.svg', alt: '' }), h('span', { class: 'go' }), h('h3', null, 'SLS certified'), h('p', null, 'Every concrete item we make carries the Sri Lanka Standards mark.')), 'scale', .15)));
+      card('concrete', 'big', '', '#/products/concrete', H.sections.concrete.title, H.sections.concrete.text, 0, img3),
+      card('transport', 'sand', 'truck', '#/transport', H.sections.transport.title, H.sections.transport.text, .1),
+      card('hardware', 'tan', 'cement', '#/products/hardware', H.sections.hardware.title, H.sections.hardware.text, .05),
+      card('sls', 'olive', 'block', '#/about', 'SLS certified', 'Every concrete item we make carries the Sri Lanka Standards mark.', .15)));
   v.append(bento);
 
   const feat = S.items.filter(i => i.featured);
