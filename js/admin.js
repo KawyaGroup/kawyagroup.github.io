@@ -1,11 +1,11 @@
 // Kawya Group admin page.
 import {
   MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport,
-  safeImg, ID_RE, newId, str, mapEmbed, safeMapLink, digits,
+  safeImg, ID_RE, newId, model3d, modelPic, str, mapEmbed, safeMapLink, digits,
   getMedia,
-} from './data.js?v=202611221404';
-import { h } from './ui.js?v=202611221404';
-import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202611221404';
+} from './data.js?v=202612260955';
+import { h } from './ui.js?v=202612260955';
+import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612260955';
 
 // Refuse to run inside a frame (clickjacking protection; GitHub Pages cannot send frame-ancestors headers).
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Admin cannot be framed'); }
@@ -193,16 +193,25 @@ async function processImage(file) {
   const bmp = await decode(file);
   return { t: encode(bmp, 520, 48000), full: encode(bmp, 1600, 880000), m: '', c: isCutout(bmp), label: '' };
 }
-function imagesF(label, list, { max = 8, labels = false, hint = '', single = false, ai = false } = {}) {
+function imagesF(label, list, { max = 8, labels = false, hint = '', single = false, ai = false, models = false } = {}) {
   let arr = (list || []).filter(o => o && (o.t || o.m)).map(o => ({ ...o }));
   const box = h('div', { class: 'imgs' + (single ? ' round' : '') });
   const file = h('input', { type: 'file', accept: OK_TYPES.join(','), multiple: !single, hidden: true });
+  // 3D models live in assets/models (listed in index.json). Picking one puts it first, in place of the main photo.
+  const sel3d = models ? h('select', { 'aria-label': '3D model' }, h('option', { value: '' }, 'No 3D model (photo only)')) : null;
+  const current3d = () => arr.map(model3d).find(Boolean) || '';
+  if (sel3d) {
+    const fill = list => { sel3d.replaceChildren(h('option', { value: '' }, 'No 3D model (photo only)'), ...list.map(m => h('option', { value: m.id }, m.name))); sel3d.value = current3d(); };
+    const had = current3d(); if (had) fill([{ id: had, name: had }]);
+    fetch('assets/models/index.json', { cache: 'no-cache' }).then(r => r.json()).then(l => fill(l.filter(m => m && ID_RE.test(m.id)).map(m => ({ id: m.id, name: str(m.name, 80) || m.id })))).catch(() => { /* list not available: photos still work */ });
+    sel3d.addEventListener('change', () => { arr = arr.filter(o => !model3d(o)); if (sel3d.value) { arr.unshift(modelPic(sel3d.value)); arr = arr.slice(0, max); } draw(); markDirty(); });
+  }
   const draw = () => {
-    box.replaceChildren();
+    box.replaceChildren(); if (sel3d) sel3d.value = current3d();
     arr.forEach((o, i) => {
       const im = h('img', { alt: '' }); im.src = safeImg(o.t) || 'assets/img/mark.svg'; if (/^data:/.test(o.t) && !o.c) im.className = 'photo';
       const t = h('div', { class: 'ti' }, im, h('button', { class: 'x', type: 'button', 'aria-label': 'Remove photo', onclick: () => { arr.splice(i, 1); draw(); markDirty(); } }, '×'));
-      if (!single && i === 0) t.append(h('span', { class: 'first' }, 'Main'));
+      if (!single && i === 0) t.append(h('span', { class: 'first' }, model3d(o) ? '3D' : 'Main'));
       if (ai && (/^data:/.test(o.t) || o.m)) t.append(h('button', { class: 'aib', type: 'button', title: 'Make an AI studio image', 'aria-label': 'Make an AI studio image', onclick: () => studioFor(o, nu => { arr[i] = nu; draw(); markDirty(); }) }, '✦ AI'));
       if (labels) { const li = h('input', { value: o.label || '', placeholder: 'Label', maxlength: '80' }); li.addEventListener('input', () => { o.label = li.value; }); t.append(li); }
       else if (!single && arr.length > 1) t.append(h('div', { class: 'mv' },
@@ -223,7 +232,7 @@ function imagesF(label, list, { max = 8, labels = false, hint = '', single = fal
     box.classList.remove('busy'); draw(); markDirty();
   });
   draw();
-  return { el: h('div', { class: 'f' }, h('span', null, label), box, file, hint ? h('small', null, hint) : null), get: () => arr };
+  return { el: h('div', { class: 'f' }, h('span', null, label), box, file, hint ? h('small', null, hint) : null, sel3d ? h('div', { class: 'pick3d' }, h('span', null, '3D model'), sel3d, h('small', null, 'Shown on the website in place of the main photo. Visitors can turn it.')) : null), get: () => arr };
 }
 // Upload pending full images, return clean list + ids added (for rollback).
 async function commitImages(arr) {
@@ -484,7 +493,7 @@ function pItems() {
     const all = D.items.filter(i => i.section === IS.sec);
     const rows = all.filter(i => (!ds || ds.has(i.category)) && (!ql || i.name.toLowerCase().includes(ql)));
     list.replaceChildren(...(rows.length ? rows.map((it, n) => {
-      const o = it.images[0]; const im = h('img', { alt: '' }); im.src = (o && safeImg(o.t)) || 'assets/img/mark.svg'; if (o && /^data:/.test(o.t) && !o.c) im.className = 'photo'; else if (o && /\.webp$/.test(o.t)) im.className = 'photo';
+      const o = it.images[0]; const im = h('img', { alt: '' }); im.src = (o && safeImg(o.t)) || 'assets/img/mark.svg'; if (o && /^data:/.test(o.t) && !o.c) im.className = 'photo'; else if (o && !o.c && /\.webp$/.test(o.t)) im.className = 'photo';
       const ix = all.indexOf(it);
       const row = h('div', { class: 'it' },
         h('div', { class: 'th' }, im),
@@ -539,7 +548,7 @@ function editItem(it, sec) {
   const summary = textF('Short description (on cards)', cur.summary, { max: 200, area: true, hint: 'One or two lines.' });
   const desc = textF('Full description', cur.description, { max: 3000, area: true });
   const specs = rowsF('Details (size, capacity, strength…)', cur.specs, { keys: ['k', 'v'], ph: ['e.g. Diameter', 'e.g. 600 mm'], max: 12, lens: [40, 80] });
-  const imgs = imagesF('Photos', cur.images, { max: 8, ai: true, hint: 'First photo is the main one. Press ✦ AI on a photo to make a clean studio image (you check it before it is used).' });
+  const imgs = imagesF('Photos', cur.images, { max: 8, ai: true, models: true, hint: 'First photo is the main one. Press ✦ AI on a photo to make a clean studio image (you check it before it is used).' });
   const badge = textF('Badge (optional)', cur.badge, { max: 24, ph: 'e.g. New, Best seller, For hire' });
   const sls = toggleF('SLS certified', cur.sls, 'Shows the SLS badge');
   const feat = toggleF('Show on home page', cur.featured, 'In the “Popular items” row');

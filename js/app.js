@@ -1,5 +1,5 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE } from './data.js?v=202611221404';
-import { h, icon } from './ui.js?v=202611221404';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d } from './data.js?v=202612260955';
+import { h, icon } from './ui.js?v=202612260955';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -137,12 +137,25 @@ function pic(o, alt = '', cls = '') {
 // Uploaded photos (data URLs) and yard photos are shown "cover"; svg renders are shown floating.
 const photoish = src => /^data:image\//.test(src) || /\.(webp|jpe?g|png)$/i.test(src);
 
+// Product picture: a live 3D model when the item has one, otherwise the photo.
+let viewer3d = null;
+function media(o, alt = '', spin = false) {
+  const id = model3d(o);
+  if (!id) return pic(o, alt);
+  const el = h('product-3d', { label: alt, spin });
+  el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
+  el.setAttribute('src', 'assets/models/' + id + '.glb');
+  viewer3d = viewer3d || import('./product-3d.js?v=202612260955').catch(() => { viewer3d = null; });
+  viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
+  return el;
+}
+
 function slsBadge() { return h('span', { class: 'badge sls' }, h('img', { src: 'assets/img/sls.png', alt: '' }), 'SLS'); }
 function catName(id) { const c = S.categories.find(c => c.id === id); return c ? c.name : ''; }
 function itemCard(it, i = 0) {
   const card = h('a', { class: 'pcard', href: '#/item/' + encodeURIComponent(it.id) },
     h('div', { class: 'badges' }, it.sls ? slsBadge() : null, it.badge ? h('span', { class: 'badge' + (it.hire ? ' hire' : '') }, it.badge) : null),
-    h('div', { class: 'pic' }, it.images[0] ? pic(it.images[0], it.name) : h('img', { src: 'assets/img/mark.svg', alt: '', style: { width: '30%', opacity: '.12' } })),
+    h('div', { class: 'pic' }, it.images[0] ? media(it.images[0], it.name) : h('img', { src: 'assets/img/mark.svg', alt: '', style: { width: '30%', opacity: '.12' } })),
     h('div', { class: 'row' },
       h('div', null, h('h3', null, it.name), it.summary ? h('p', { class: 'sum' }, it.summary) : null),
       h('span', { class: 'view', 'aria-hidden': 'true' })));
@@ -422,7 +435,9 @@ function pageItem(v, r) {
   const imgs = it.images.length ? it.images : [{ t: 'assets/img/mark.svg', m: '' }];
   let cur = 0, busy = false;
   const floatEl = h('div', { class: 'stage-float' });
-  const first = pic(imgs[0], it.name); floatEl.append(first);
+  const stageMedia = o => { const el = media(o, it.name, true); if (el.localName === 'product-3d') ['pointerdown', 'pointerup', 'click'].forEach(t => el.addEventListener(t, e => e.stopPropagation())); return el; }; // dragging a 3D item turns it, not the slide
+  const mark3d = o => floatEl.classList.toggle('is3d', !!model3d(o));
+  floatEl.append(stageMedia(imgs[0])); mark3d(imgs[0]);
   const counter = h('div', { class: 'counter' });
   const knob = h('span', { class: 'knob' });
   const arc = h('div', { class: 'arc' }); arc.innerHTML = '<svg viewBox="0 0 100 26" preserveAspectRatio="none"><path d="M0 2 Q50 30 100 2" fill="none" stroke="rgba(18,18,18,.25)" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>'; arc.append(knob);
@@ -431,8 +446,8 @@ function pageItem(v, r) {
   function show(n) {
     if (busy || n === cur || !imgs[n]) return;
     const dir = n > cur ? 1 : -1; busy = true;
-    const old = floatEl.querySelector('img:last-child');
-    const nu = pic(imgs[n], it.name); floatEl.append(nu);
+    const old = floatEl.lastElementChild;
+    const nu = stageMedia(imgs[n]); floatEl.append(nu); mark3d(imgs[n]);
     if (reduce) { old.remove(); busy = false; }
     else {
       old.animate([{ transform: 'none', opacity: 1, filter: 'blur(0)' }, { transform: `translateX(${-90 * dir}px) rotate(${-8 * dir}deg) scale(.86)`, opacity: 0, filter: 'blur(6px)' }], { duration: 520, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }).onfinish = () => old.remove();
@@ -492,7 +507,7 @@ function pageTransport(v) {
     h('div', { class: 'fleet' }, fleet.map((it, i) => {
       const main0 = it.images[0];
       return R(h('article', { class: 'veh' },
-        h('a', { class: 'vpic', href: '#/item/' + encodeURIComponent(it.id), 'aria-label': it.name }, main0 ? pic(main0, it.name) : null),
+        h('a', { class: 'vpic', href: '#/item/' + encodeURIComponent(it.id), 'aria-label': it.name }, main0 ? media(main0, it.name) : null),
         h('div', { class: 'vbody' },
           h('div', { class: 'meta', style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, catName(it.category) ? h('span', { class: 'eyebrow' }, catName(it.category)) : null, it.hire ? h('span', { class: 'badge hire' }, 'Available for hire') : null),
           h('h3', null, it.name), h('p', null, it.description || it.summary),

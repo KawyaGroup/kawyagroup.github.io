@@ -2,7 +2,7 @@
 // - Firebase Firestore when js/firebase-config.js is filled in.
 // - "demo" mode on localhost when Firebase is not set up (data kept in this browser only, for testing).
 // - Built-in defaults otherwise.
-import { FIREBASE_CONFIG } from './firebase-config.js?v=202611221404';
+import { FIREBASE_CONFIG } from './firebase-config.js?v=202612260955';
 
 export const FB_VERSION = '10.12.2';
 export const fbReady = () => !!FIREBASE_CONFIG.apiKey && !String(FIREBASE_CONFIG.apiKey).startsWith('PASTE');
@@ -29,6 +29,10 @@ export function img(o) {
   const m = typeof o.m === 'string' && ID_RE.test(o.m) ? o.m : '';
   return { t: safeImg(o.t), m, c: o.c === true, label: str(o.label, 80) };
 }
+// 3D items: a picture whose label is "3d:NAME" is shown as assets/models/NAME.glb.
+// The picture itself is the still image shown while the model loads.
+export const model3d = o => { const m = /^3d:([A-Za-z0-9_-]{1,40})$/.exec((o && o.label) || ''); return m ? m[1] : ''; };
+export const modelPic = id => ({ t: 'assets/models/' + id + '.webp', m: '', c: true, label: '3d:' + id });
 // Sri Lankan numbers: 0771234567 -> 94771234567
 export function intlNumber(v) {
   let d = digits(v);
