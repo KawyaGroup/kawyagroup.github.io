@@ -42,14 +42,13 @@ The Firebase web config is **not a secret**. The Firestore rules are what stop o
 - Only the owner UID in `firestore.rules` can write. Every field is type-checked and size-limited by the rules, and anything not listed is closed.
 - Hidden items cannot be read by the public. Full-size photos can be fetched by id but not listed.
 - The website never inserts saved text as HTML (no XSS), and links are checked (`tel:`, `wa.me`, Google Maps and Facebook only).
-- Both pages have a strict Content-Security-Policy. The admin page refuses to run inside a frame, has `noindex`, and is blocked in `robots.txt`.
-- Admin sign-in lasts only until the tab is closed, or 30 minutes without activity. Repeated wrong passwords are slowed down.
+- Both pages have a strict Content-Security-Policy with Trusted Types. Scripts are loaded only from this site: the Firebase SDK is kept in `js/vendor`.
+- On Cloudflare, `_headers` adds HSTS, no framing, no-sniff and a closed Permissions-Policy. The admin page has `noindex`, `no-store` and is blocked in `robots.txt`.
+- Admin sign-in lasts only until the tab is closed, or 30 minutes without activity (also after the computer was asleep).
 
-**Recommended extra steps in Google Cloud / Firebase:**
-1. **Restrict the API key**: Google Cloud Console → APIs & Services → Credentials → the "Browser key" → *Website restrictions* → add `https://<username>.github.io/*` (and `http://localhost:8782/*` for testing).
-2. **Turn off public sign-up**: Authentication → Settings → User actions → untick *Enable create (sign-up)*. Even without this, new accounts cannot edit anything, because the rules only trust the owner UID.
-3. Optional: **App Check** with reCAPTCHA Enterprise, to reduce abuse of your free read quota.
-4. Use a strong, unique password for the owner account.
+**When the site gets a new address (domain):** Google Cloud Console → APIs & Services → Credentials → the "Browser key" → *Website restrictions* → add `https://<domain>/*` and `https://www.<domain>/*`. Without this, admin sign-in does not work on the new address.
+
+**Updating the Firebase SDK:** take `firebase-app.js`, `firebase-firestore-lite.js` and `firebase-auth.js` from the npm package `firebase`, change their `https://www.gstatic.com/...firebase-app.js` import to the local file, save them in `js/vendor` with the version in the name, and change `FB_VERSION` in `js/data.js`.
 
 ## Free-plan limits
 The free Spark plan allows 50,000 reads a day. One visit reads about one document per item and category, plus a few site documents. A returning visitor re-uses the content for 5 minutes. That is enough for a local business. If the site ever outgrows it, switch the project to the Blaze plan; small sites usually stay within the free allowance.
