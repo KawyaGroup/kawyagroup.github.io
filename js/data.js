@@ -2,7 +2,7 @@
 // - Firebase Firestore when js/firebase-config.js is filled in.
 // - "demo" mode on localhost when Firebase is not set up (data kept in this browser only, for testing).
 // - Built-in defaults otherwise.
-import { FIREBASE_CONFIG } from './firebase-config.js?v=202612271059';
+import { FIREBASE_CONFIG } from './firebase-config.js?v=202612271154';
 
 // The Firebase SDK is kept inside this site (js/vendor), so no code is loaded from other servers.
 export const FB_VERSION = '13.5.1';

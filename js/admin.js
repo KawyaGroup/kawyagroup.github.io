@@ -3,9 +3,9 @@ import {
   MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport, normRescue, rescueToItem, RESCUE_ID, normCover, coverToItem, COVER_ID, normTiles, tilesToItem, TILES_ID, TILE_KEYS, normShot, shotToItem, galleryToItem, normGalleryPage, GALLERY_ID,
   safeImg, ID_RE, newId, model3d, modelPic, str, mapEmbed, safeMapLink, digits,
   getMedia, normColors, packSpecs, packImgs, unpackImgs, MAX_COLORS, MAX_SPECS,
-} from './data.js?v=202612271059';
-import { h, draw } from './ui.js?v=202612271059';
-import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612271059';
+} from './data.js?v=202612271154';
+import { h, draw } from './ui.js?v=202612271154';
+import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612271154';
 
 // Refuse to run inside a frame (clickjacking protection; GitHub Pages cannot send frame-ancestors headers).
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Admin cannot be framed'); }
@@ -29,6 +29,7 @@ const ICON = {
   contact: '<path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
   account: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
   out: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10"/>',
+  crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/>', turn: '<path d="M20 11a8 8 0 1 0-2.4 5.7M20 4v7h-7"/>',
   up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', del: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -224,11 +225,11 @@ function isCutout(src) {
 }
 async function processImage(file, side = 1600, limit = 880000) {
   const bmp = await decode(file);
-  return { t: encode(bmp, 520, 48000), full: encode(bmp, side, limit), m: '', c: isCutout(bmp), label: '' };
+  return { t: encode(bmp, 520, 48000), full: encode(bmp, side, limit), m: '', c: isCutout(bmp), label: '', src: file };
 }
 // 3D models published with the site (assets/models/index.json)
 let modelsP = null; const models3d = () => modelsP = modelsP || fetch('assets/models/index.json', { cache: 'no-cache' }).then(r => r.json()).then(l => l.filter(m => m && ID_RE.test(m.id)).map(m => ({ id: m.id, name: str(m.name, 80) || m.id }))).catch(() => []);
-function imagesF(label, list, { max = 8, labels = false, hint = '', single = false, ai = false, models = false, size = [] } = {}) {
+function imagesF(label, list, { max = 8, labels = false, hint = '', single = false, ai = false, models = false, size = [], best = '' } = {}) {
   let arr = (list || []).filter(o => o && (o.t || o.m)).map(o => ({ ...o }));
   const box = h('div', { class: 'imgs' + (single ? ' round' : '') });
   const file = h('input', { type: 'file', accept: OK_TYPES.join(','), multiple: !single, hidden: true });
@@ -247,6 +248,10 @@ function imagesF(label, list, { max = 8, labels = false, hint = '', single = fal
       const im = h('img', { alt: '' }); im.src = safeImg(o.t) || 'assets/img/mark.svg'; if (/^data:/.test(o.t) && !o.c) im.className = 'photo';
       if (!o.t && o.m) getMedia(o.m).then(u => { if (u) { im.src = u; if (!o.c) im.className = 'photo'; } });
       const t = h('div', { class: 'ti' }, im, h('button', { class: 'x', type: 'button', 'aria-label': 'Remove photo', onclick: () => { arr.splice(i, 1); draw(); markDirty(); } }, '×'));
+      if (canCrop(o)) t.append(h('button', { class: 'cropb', type: 'button', title: 'Crop photo', 'aria-label': 'Crop photo', onclick: async () => {
+        try { const nu = await cropPhoto(o, size, best), at = arr.indexOf(o); if (!nu || at < 0) return; nu.label = o.label || ''; arr[at] = nu; draw(); markDirty(); box.dispatchEvent(new Event('change', { bubbles: true })); toast('Photo cropped. Press Save to keep it.'); }
+        catch (e) { toast(e.message || 'Could not crop that photo.', true); }
+      } }, svg('crop')));
       if (!single && i === 0) t.append(h('span', { class: 'first' }, model3d(o) ? '3D' : 'Main'));
       if (ai && (/^data:/.test(o.t) || o.m)) t.append(h('button', { class: 'aib', type: 'button', title: 'Make an AI studio image', 'aria-label': 'Make an AI studio image', onclick: () => studioFor(o, nu => { arr[i] = nu; draw(); markDirty(); }) }, '✦ AI'));
       if (labels) { const li = h('input', { value: o.label || '', placeholder: 'Label', maxlength: '80' }); li.addEventListener('input', () => { o.label = li.value; }); t.append(li); }
@@ -285,6 +290,100 @@ async function commitImages(arr) {
 }
 const mediaIds = list => unpackImgs((list || []).filter(Boolean)).map(o => o.m).filter(m => m && ID_RE.test(m));
 async function dropMedia(ids) { for (const id of ids) { try { await api.removeMedia(id); } catch (e) { /* leftover media is harmless */ } } }
+
+/* ------------------------------------------------------------------ */
+/* Crop: cut a photo with a frame that is dragged with mouse or finger */
+/* ------------------------------------------------------------------ */
+const canCrop = o => !!o && !model3d(o) && (!!o.m || !!o.full || /^data:/.test(o.t || '') || /^assets\/.+\.(webp|png|jpe?g)$/.test(o.t || ''));
+const SHAPES = [['Free', 0], ['Square', 1], ['4:3', 4 / 3], ['3:4', 3 / 4], ['16:9', 16 / 9], ['9:16', 9 / 16]];
+// load(): gives the picture (a File, or an address). Resolves to a canvas with the cut picture, or null when cancelled.
+function cropBox(load, best = '') {
+  return new Promise(res => {
+    let base = null, k = 1, r = { x: 0, y: 0, w: 1, h: 1 }, ratio = 0, done = false, alive = true;
+    const pic = h('div', { class: 'cpic' }), frame = h('div', { class: 'cframe', tabindex: '0', role: 'group', 'aria-label': 'Crop frame. Arrow keys move it, Shift and arrow keys change its size.' }, ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(d => h('i', { class: 'ch ' + d, 'data-d': d })));
+    const stage = h('div', { class: 'cstage' }, h('div', { class: 'spinner' })), info = h('p', { class: 'cinfo', 'aria-live': 'polite' }, 'Opening the photo…');
+    const chips = SHAPES.map(([n, v]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(!v), onclick: () => shape(v) }, n, n === best ? h('small', null, 'Best here') : null));
+    const turn = h('button', { class: 'chip', type: 'button', onclick: () => rotate() }, svg('turn'), 'Turn'), whole = h('button', { class: 'chip', type: 'button', onclick: () => { shape(0); } }, 'Whole photo');
+    const use = h('button', { class: 'b pri', type: 'button', disabled: true }, 'Crop'), bar = h('div', { class: 'cbar' }, chips, h('span', { class: 'sp' }), turn, whole);
+    const m = h('div', { class: 'modal crop', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Crop photo' }, h('h3', null, 'Crop photo'), stage, bar, info,
+      h('div', { class: 'acts' }, h('button', { class: 'b ghost', type: 'button', onclick: () => close() }, 'Cancel'), use));
+    const fit = () => { if (base) layout(); };
+    const close = overlay(m, () => { alive = false; removeEventListener('resize', fit); if (!done) res(null); });
+    addEventListener('resize', fit);
+    const clamp = (v, a, b) => Math.min(Math.max(v, a), Math.max(a, b));
+    const least = () => Math.min(44 / k, base.width / 2, base.height / 2);
+    function put() {
+      frame.style.left = r.x * k + 'px'; frame.style.top = r.y * k + 'px'; frame.style.width = r.w * k + 'px'; frame.style.height = r.h * k + 'px';
+      const w = Math.round(r.w), hh = Math.round(r.h), small = Math.max(w, hh) < 700;
+      info.textContent = `${w} × ${hh}` + (small ? '. This piece is small and may look soft on the website.' : '. Drag the frame to move it, drag its edges to change the size.'); info.classList.toggle('warn', small);
+    }
+    function layout() {
+      const box = stage.clientWidth, high = Math.max(180, Math.min(innerHeight * .56, 560));
+      k = Math.min(box / base.width, high / base.height, 1.6);
+      pic.style.width = base.width * k + 'px'; pic.style.height = base.height * k + 'px'; put();
+    }
+    function shape(v) {
+      if (!base) return;
+      ratio = v; chips.forEach((c, i) => c.setAttribute('aria-pressed', String(SHAPES[i][1] === v)));
+      const W = base.width, H = base.height, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+      if (!v) r = { x: 0, y: 0, w: W, h: H };
+      else { const w = Math.min(W, H * v), hh = w / v; r = { x: clamp(cx - w / 2, 0, W - w), y: clamp(cy - hh / 2, 0, H - hh), w, h: hh }; }
+      put();
+    }
+    function rotate() {
+      if (!base) return;
+      const c = document.createElement('canvas'); c.width = base.height; c.height = base.width; const x = c.getContext('2d');
+      x.translate(c.width, 0); x.rotate(Math.PI / 2); x.drawImage(base, 0, 0);
+      base = c; pic.replaceChildren(base, frame); r = { x: 0, y: 0, w: c.width, h: c.height }; layout(); shape(ratio);
+    }
+    // s: the frame when the drag began; d: which edge or corner; dx, dy: how far, in picture pixels
+    function drag(s, d, dx, dy) {
+      const W = base.width, H = base.height, min = least();
+      if (!d) { r = { ...s, x: clamp(s.x + dx, 0, W - s.w), y: clamp(s.y + dy, 0, H - s.h) }; return put(); }
+      const e = d.includes('e'), w = d.includes('w'), n = d.includes('n'), so = d.includes('s');
+      let x1 = s.x, y1 = s.y, x2 = s.x + s.w, y2 = s.y + s.h;
+      if (e) x2 = clamp(x2 + dx, x1 + min, W); if (w) x1 = clamp(x1 + dx, 0, x2 - min);
+      if (so) y2 = clamp(y2 + dy, y1 + min, H); if (n) y1 = clamp(y1 + dy, 0, y2 - min);
+      if (!ratio) { r = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 }; return put(); }
+      // a fixed shape: the opposite corner (or the middle of the opposite edge) stays where it is
+      const cx = s.x + s.w / 2, cy = s.y + s.h / 2, side = e || w, up = n || so;
+      const room = Math.min(side ? (e ? W - s.x : s.x + s.w) : 2 * Math.min(cx, W - cx), (up ? (so ? H - s.y : s.y + s.h) : 2 * Math.min(cy, H - cy)) * ratio);
+      let nw = side && up ? Math.max(x2 - x1, (y2 - y1) * ratio) : side ? x2 - x1 : (y2 - y1) * ratio;
+      nw = clamp(nw, Math.min(Math.max(min, min * ratio), room), room); const nh = nw / ratio;
+      r = { w: nw, h: nh, x: side ? (e ? s.x : s.x + s.w - nw) : cx - nw / 2, y: up ? (so ? s.y : s.y + s.h - nh) : cy - nh / 2 }; put();
+    }
+    let hold = null;
+    frame.addEventListener('pointerdown', e => { if (e.button || hold || !base) return; e.preventDefault(); frame.focus({ preventScroll: true }); hold = { id: e.pointerId, x: e.clientX, y: e.clientY, r: { ...r }, d: e.target.dataset.d || '' }; try { frame.setPointerCapture(e.pointerId); } catch (x) { /* finger already up */ } frame.classList.add('on'); });
+    frame.addEventListener('pointermove', e => { if (hold && e.pointerId === hold.id) drag(hold.r, hold.d, (e.clientX - hold.x) / k, (e.clientY - hold.y) / k); });
+    const drop = e => { if (hold && e.pointerId === hold.id) { hold = null; frame.classList.remove('on'); } }; ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => frame.addEventListener(t, drop));
+    frame.addEventListener('keydown', e => {
+      const a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!a || !base) return;
+      e.preventDefault(); const n = 8 / k; drag({ ...r }, e.shiftKey ? (a[0] ? 'e' : 's') : '', a[0] * n, a[1] * n);
+    });
+    use.addEventListener('click', () => {
+      const x = Math.round(r.x), y = Math.round(r.y), w = Math.max(1, Math.min(base.width - x, Math.round(r.w))), hh = Math.max(1, Math.min(base.height - y, Math.round(r.h)));
+      const c = document.createElement('canvas'); c.width = w; c.height = hh; c.getContext('2d').drawImage(base, x, y, w, hh, 0, 0, w, hh);
+      done = true; res(c); close();
+    });
+    (async () => {
+      try {
+        const s = await load(); if (!s) throw new Error('This photo could not be opened. Upload it again.');
+        const im = typeof s === 'string' ? await loadImg(s).catch(() => { throw new Error('This photo could not be opened. Upload it again.'); }) : await decode(s);
+        if (!alive) return;
+        // phones cannot work with very large canvases
+        const q = Math.min(1, 3600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * q)); c.height = Math.max(1, Math.round(im.height * q));
+        const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height);
+        base = c; pic.append(base, frame); stage.replaceChildren(pic); r = { x: 0, y: 0, w: c.width, h: c.height }; use.disabled = false; layout(); frame.focus({ preventScroll: true });
+      } catch (e) { if (alive) { stage.replaceChildren(h('span', { class: 'aifail' }, '—')); info.textContent = e.message || 'This photo could not be opened.'; info.classList.add('warn'); } }
+    })();
+  });
+}
+// The best picture we still have of a photo. While the page is open that is the original, so cropping again can also bring parts back.
+const bestSrc = async o => o.src || o.full || (o.m ? await getMedia(o.m) : '') || safeImg(o.t);
+async function cropPhoto(o, size, best) {
+  let src = null; const c = await cropBox(async () => { src = await bestSrc(o); return src; }, best); if (!c) return null;
+  return { t: encode(c, 520, 48000), full: encode(c, size[0] || 1600, size[1] || 880000), m: '', c: o.c === true, label: o.label || '', src };
+}
 
 /* ------------------------------------------------------------------ */
 /* AI studio image                                                     */
@@ -832,13 +931,13 @@ function pHome() {
   top('Home page', 'The first page people see.', viewSite('#/'));
   const f = {
     bgOn: toggleF('Show a photo behind the title', C.on),
-    bgPhoto: imgF('Background photo', C.images, { single: true, size: [2000, 640000], hint: 'Use a wide photo. It fades into white by itself at the bottom. Press Replace to change it at any time.' }),
+    bgPhoto: imgF('Background photo', C.images, { single: true, size: [2000, 640000], best: '16:9', hint: 'Use a wide photo. It fades into white by itself at the bottom. Press Replace to change it at any time.' }),
     bgStrength: rangeF('How strong the photo looks', C.strength, { min: 10, max: 100, left: 'Very faint', right: 'Full colour' }),
     badge: textF('Small label above the title', H.badge, { max: 80 }),
     heroLine1: textF('Title line 1 (thin, italic)', H.heroLine1, { max: 80 }),
     heroLine2: textF('Title line 2 (bold)', H.heroLine2, { max: 120 }),
     heroSub: textF('Text under the title', H.heroSub, { max: 400, area: true }),
-    gallery: imgF('Yard photos (the curved photo row)', H.gallery, { max: 10, size: [1100, 320000], hint: 'Tall photos look best. Up to 10.' }),
+    gallery: imgF('Yard photos (the curved photo row)', H.gallery, { max: 10, size: [1100, 320000], best: '3:4', hint: 'Tall photos look best. Up to 10.' }),
     stats: rowsF('Numbers row', H.stats, { keys: ['value', 'label'], ph: ['e.g. 15+', 'e.g. Years building'], max: 4, lens: [12, 40] }),
     concreteT: textF('Concrete yard: title', H.sections.concrete.title, { max: 60 }), concreteX: textF('Concrete yard: text', H.sections.concrete.text, { max: 400, area: true }),
     transportT: textF('Transport: title', H.sections.transport.title, { max: 60 }), transportX: textF('Transport: text', H.sections.transport.text, { max: 400, area: true }),
@@ -902,7 +1001,7 @@ function pTransport() {
 const TAB_NAME = { concrete: 'Concrete yard', transport: 'Transport', hardware: 'Hardware' };
 function pGallery() {
   const G = D.gallery, docOf = p => itemDoc(shotToItem(normShot(p))), pageDoc = g => itemDoc(galleryToItem(normGalleryPage(g)));
-  let list = G.photos.map(p => ({ ...p })), saved = new Map(list.map(p => [p.id, JSON.stringify(docOf(p))]));
+  let list = G.photos.map(p => ({ ...p })), saved = new Map(list.map(p => [p.id, JSON.stringify(docOf(p))])), stored = new Map(list.map(p => [p.id, { ...p }]));
   const file = h('input', { type: 'file', accept: OK_TYPES.join(','), multiple: true, hidden: true });
   const add = h('button', { class: 'b dark', type: 'button', onclick: () => file.click() }, '+ Add photos');
   top('Gallery', 'Photos with their own title and description. New photos come first.', viewSite('#/gallery'), add);
@@ -934,6 +1033,7 @@ function pGallery() {
       const to = j => { list.splice(j, 0, list.splice(i, 1)[0]); markDirty(); draw(); };
       return h('div', { class: 'gr' + (p.visible ? '' : ' off') }, h('div', { class: 'gth' }, im, p.visible ? null : h('span', null, 'Hidden')), h('div', { class: 'gf' }, t, d, h('div', { class: 'gb' }, s, h('div', { class: 'acts' },
         i ? ib('first', 'Move to the top', () => to(0)) : null, i ? ib('up', 'Move up', () => to(i - 1)) : null, i < list.length - 1 ? ib('down', 'Move down', () => to(i + 1)) : null,
+        canCrop(p.images[0]) ? ib('crop', 'Crop photo', () => crop(p)) : null,
         ib(p.visible ? 'eye' : 'eyeoff', p.visible ? 'Hide from website' : 'Show on website', () => { p.visible = !p.visible; markDirty(); draw(); }),
         ib('del', 'Delete', () => remove(p), 'red')))));
     }) : [h('div', { class: 'emptyl' }, 'No photos yet. Press “Add photos”.')]));
@@ -941,6 +1041,20 @@ function pGallery() {
   async function remove(p) {
     if (!(await confirmBox('Delete this photo?', (p.title ? '“' + p.title + '” ' : 'It ') + 'will be removed from the website. This cannot be undone.'))) return;
     try { await real(); await api.removeDoc('items', p.id); await dropMedia(mediaIds(p.images)); list = list.filter(x => x !== p); saved.delete(p.id); keep(); draw(); toast('Photo deleted.'); } catch (e) { toast(errMsg(e), true); }
+  }
+  const source = new Map();   // photo id -> the picture it was cropped from, while this page is open
+  // Like a new upload, a crop is saved at once. Only the picture changes: words that are not saved yet stay unsaved.
+  async function crop(p) {
+    if (busy) return;
+    let from = null; const c = await cropBox(async () => { const o = p.images[1] || p.images[0]; from = source.get(p.id) || (await bestSrc(o)); return from; }); if (!c) return;
+    busy = true; add.disabled = true; say.textContent = 'Saving the cropped photo…'; const ids = [];
+    try {
+      await real(); ids.push(await api.addMedia(encode(c, 900, 150000))); ids.push(await api.addMedia(encode(c, 1900, 620000)));
+      const old = mediaIds(p.images), was = normShot({ ...(stored.get(p.id) || p), images: ids.map(m => ({ t: '', m })), r: c.width / c.height });
+      await api.saveDoc('items', p.id, docOf(was)); ids.length = 0;
+      p.images = was.images; p.r = was.r; stored.set(p.id, { ...was }); saved.set(p.id, JSON.stringify(docOf(was))); source.set(p.id, from); keep(); draw(); toast('Photo cropped. The website now shows it.'); await dropMedia(old);
+    } catch (e) { await dropMedia(ids); toast(errMsg(e), true); }
+    busy = false; add.disabled = false; say.textContent = '';
   }
   let busy = false;
   file.addEventListener('change', async () => {
@@ -953,7 +1067,7 @@ function pGallery() {
         try {
           const bmp = await decode(x); ids.push(await api.addMedia(encode(bmp, 900, 150000))); ids.push(await api.addMedia(encode(bmp, 1900, 620000)));
           const p = normShot({ id: 'gal-' + newId(), title: '', text: '', section: into.value, r: bmp.width / bmp.height, images: ids.map(m => ({ t: '', m })), order: Math.min(1, ...list.map(q => q.order)) - 1 });
-          await api.saveDoc('items', p.id, docOf(p)); list.unshift(p); saved.set(p.id, JSON.stringify(docOf(p))); keep(); draw(); ok++;
+          await api.saveDoc('items', p.id, docOf(p)); list.unshift(p); saved.set(p.id, JSON.stringify(docOf(p))); stored.set(p.id, { ...p }); source.set(p.id, x); keep(); draw(); ok++;
         } catch (e) { await dropMedia(ids); bad.push(x.name + ': ' + errMsg(e)); }
       }
     } catch (e) { bad.push(errMsg(e)); }
@@ -966,7 +1080,7 @@ function pGallery() {
       await real(); const g = normGalleryPage(page()); list.forEach((p, i) => { p.order = i + 1; });
       const ops = [{ col: 'items', id: GALLERY_ID, data: pageDoc(g) }]; list.forEach(p => { const x = docOf(p); if (JSON.stringify(x) !== saved.get(p.id)) ops.push({ col: 'items', id: p.id, data: x }); });
       for (let i = 0; i < ops.length; i += 15) await api.batch(ops.slice(i, i + 15));
-      saved = new Map(list.map(p => [p.id, JSON.stringify(docOf(p))])); Object.assign(D.gallery, g); keep(); markClean(); toast('Saved. The website now shows the changes.');
+      saved = new Map(list.map(p => [p.id, JSON.stringify(docOf(p))])); list.forEach(p => stored.set(p.id, { ...p })); Object.assign(D.gallery, g); keep(); markClean(); toast('Saved. The website now shows the changes.');
     } catch (e) { toast(errMsg(e), true); }
     btn.disabled = false; btn.textContent = 'Save changes';
   });
