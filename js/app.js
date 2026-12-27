@@ -1,6 +1,6 @@
-import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d, COVER_PHOTO } from './data.js?v=202612270948';
-import { h, icon } from './ui.js?v=202612270948';
-import { initQuote, addToQuote } from './quote.js?v=202612270948';
+import { cachedSite, loadSite, fullSrc, SECTIONS, telHref, waHref, mailHref, mapEmbed, ID_RE, model3d, COVER_PHOTO } from './data.js?v=202612271059';
+import { h, icon, draw } from './ui.js?v=202612271059';
+import { initQuote, addToQuote } from './quote.js?v=202612271059';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
@@ -21,7 +21,7 @@ function parseRoute() {
   const q = new URLSearchParams(qs || '');
   return { name: parts[0] || 'home', parts, q };
 }
-const PAGES = { home: pageHome, about: pageAbout, products: pageProducts, item: pageItem, transport: pageTransport, gallery: pageGallery, contact: pageContact };
+const PAGES = { __proto__: null, home: pageHome, about: pageAbout, products: pageProducts, item: pageItem, transport: pageTransport, gallery: pageGallery, contact: pageContact };
 
 let lastRouteKey = '';
 // Going back (browser button, phone gesture or the Back link) returns to the same place in the list.
@@ -155,7 +155,7 @@ function media(o, alt = '', spin = false) {
   const el = h('product-3d', { label: alt, spin });
   el.setAttribute('poster', o.t || 'assets/models/' + id + '.webp');
   el.setAttribute('src', 'assets/models/' + id + '.glb');
-  viewer3d = viewer3d || import('./product-3d.js?v=202612270948').catch(() => { viewer3d = null; });
+  viewer3d = viewer3d || import('./product-3d.js?v=202612271059').catch(() => { viewer3d = null; });
   viewer3d.then(() => { if (!customElements.get('product-3d')) el.replaceWith(pic({ ...o, label: '' }, alt)); });
   return el;
 }
@@ -525,7 +525,7 @@ function pageItem(v, r) {
   floatEl.append(stageMedia(imgs[0])); mark3d(imgs[0]);
   const counter = h('div', { class: 'counter' });
   const knob = h('span', { class: 'knob' });
-  const arc = h('div', { class: 'arc' }); arc.innerHTML = '<svg viewBox="0 0 100 26" preserveAspectRatio="none"><path d="M0 2 Q50 30 100 2" fill="none" stroke="rgba(18,18,18,.25)" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>'; arc.append(knob);
+  const arc = h('div', { class: 'arc' }); draw(arc, '<svg viewBox="0 0 100 26" preserveAspectRatio="none"><path d="M0 2 Q50 30 100 2" fill="none" stroke="rgba(18,18,18,.25)" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>'); arc.append(knob);
   const thumbs = h('div', { class: 'thumbs' });
   const placeKnob = () => { const t = imgs.length > 1 ? cur / (imgs.length - 1) : .5; knob.style.left = (t * 100) + '%'; knob.style.top = (2 + 56 * t * (1 - t)) + 'px'; counter.textContent = String(cur + 1).padStart(2, '0') + ' / ' + String(imgs.length).padStart(2, '0'); };
   function show(n) {
@@ -745,7 +745,7 @@ const LORRY_SVG = `<svg viewBox="0 0 640 300" aria-hidden="true">
 function lorryStage() {
   const stage = h('div', { class: 'lorry-stage', role: 'img', 'aria-label': 'A Kawya Group lorry carrying concrete pipes', title: 'Tap to drive again' });
   const road = h('div', { class: 'lroad', 'aria-hidden': 'true' });
-  const truck = h('div', { class: 'lorry' }); truck.innerHTML = LORRY_SVG; // constant markup only
+  const truck = h('div', { class: 'lorry' }); draw(truck, LORRY_SVG); // constant markup only
   stage.append(h('div', { class: 'lglow', 'aria-hidden': 'true' }), road, truck);
   const body = truck.querySelector('.lbody'), wheels = [...truck.querySelectorAll('.wheel')];
   let anims = [];

@@ -3,9 +3,9 @@ import {
   MODE, adminApi, SECTIONS, DEFAULTS, normItem, normCategory, normSettings, normHome, normAbout, normTransport, normRescue, rescueToItem, RESCUE_ID, normCover, coverToItem, COVER_ID, normTiles, tilesToItem, TILES_ID, TILE_KEYS, normShot, shotToItem, galleryToItem, normGalleryPage, GALLERY_ID,
   safeImg, ID_RE, newId, model3d, modelPic, str, mapEmbed, safeMapLink, digits,
   getMedia, normColors, packSpecs, packImgs, unpackImgs, MAX_COLORS, MAX_SPECS,
-} from './data.js?v=202612270948';
-import { h } from './ui.js?v=202612270948';
-import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612270948';
+} from './data.js?v=202612271059';
+import { h, draw } from './ui.js?v=202612271059';
+import { makeStudioImage, listImageModels, DEFAULT_MODEL, MODEL_RE, KEY_RE } from './ai.js?v=202612271059';
 
 // Refuse to run inside a frame (clickjacking protection; GitHub Pages cannot send frame-ancestors headers).
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Admin cannot be framed'); }
@@ -39,7 +39,7 @@ function svg(name) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor');
   s.setAttribute('stroke-width', '1.9'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round'); s.setAttribute('aria-hidden', 'true');
-  s.innerHTML = ICON[name] || ''; // constant markup only
+  draw(s, ICON[name] || ''); // constant markup only
   return s;
 }
 const ib = (name, label, onclick, cls = '') => h('button', { class: 'ib ' + cls, type: 'button', title: label, 'aria-label': label, onclick }, svg(name));
@@ -292,8 +292,10 @@ async function dropMedia(ids) { for (const id of ids) { try { await api.removeMe
 let aiCfg = null;
 async function getAiCfg() {
   if (aiCfg) return aiCfg;
+  const me = user;
   try { const d = await api.getPrivate('ai'); aiCfg = d && KEY_RE.test(d.key || '') ? { key: d.key, model: MODEL_RE.test(d.model || '') ? d.model : DEFAULT_MODEL } : null; }
   catch (e) { aiCfg = null; }
+  if (user !== me) aiCfg = null;   // signed out while waiting
   return aiCfg;
 }
 function loadImg(src) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('Could not read the AI image.')); im.src = src; }); }
@@ -352,24 +354,34 @@ addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.retur
 /* ------------------------------------------------------------------ */
 /* Boot / auth                                                         */
 /* ------------------------------------------------------------------ */
-let idleT = null;
-function armIdle() {
-  clearTimeout(idleT);
-  idleT = setTimeout(async () => { if (user) { await api.signOut(); toast('Signed out after 30 minutes without activity.'); } }, 30 * 60 * 1000);
+// Goes by the clock and is remembered for this tab, so it also counts after the computer was asleep, and after a reload or a reopened tab.
+const IDLE = 30 * 60 * 1000, SEEN = 'kawya-admin-seen'; let leaving = false, wrote = 0;
+let lastSeen = (() => { try { return Number(sessionStorage.getItem(SEEN)) || 0; } catch (e) { return 0; } })();
+function seen(force) { lastSeen = Date.now(); if (force || lastSeen - wrote > 5000) { wrote = lastSeen; try { sessionStorage.setItem(SEEN, String(lastSeen)); } catch (e) { /* private mode */ } } }
+const tooLong = () => Date.now() - lastSeen >= IDLE;
+const armIdle = () => { if (tooLong()) checkIdle(); else seen(); };
+async function checkIdle() {
+  if (!user || leaving || !tooLong()) return;
+  leaving = true; markClean();
+  try { await api.signOut(); toast('Signed out after 30 minutes without activity.'); } finally { leaving = false; }
 }
+setInterval(checkIdle, 20000); ['focus', 'pageshow'].forEach(ev => addEventListener(ev, checkIdle)); document.addEventListener('visibilitychange', checkIdle);
 ['pointerdown', 'keydown', 'scroll'].forEach(ev => addEventListener(ev, () => { if (user) armIdle(); }, { passive: true }));
 
+let signingIn = false;
 async function boot() {
   if (MODE === 'static') return setupScreen();
   try { api = await adminApi(); }
   catch (e) { app.className = 'login'; app.replaceChildren(h('div', { class: 'card' }, h('h1', null, 'Could not connect'), h('p', null, 'Check your internet connection and reload the page.'))); return; }
   api.onUser(async u => {
-    user = u;
-    if (!u) { D = null; markClean(); loginScreen(); return; }
-    armIdle();
+    if (u && !signingIn && tooLong()) { api.signOut(); return; }   // an old sign-in from a reopened tab
+    user = u; signingIn = false;
+    if (!u) { D = null; aiCfg = null; markClean(); [...document.body.children].forEach(e => { if (!['app', 'toasts'].includes(e.id) && e.tagName !== 'NOSCRIPT' && e.tagName !== 'SCRIPT') e.remove(); }); loginScreen(); return; }
+    seen(true);
     app.className = 'boot'; app.replaceChildren(h('div', { class: 'spinner' }));
-    try { D = await api.loadAll(); }
+    try { const all = await api.loadAll(); if (user !== u) return; D = all; }
     catch (e) {
+      if (user !== u) return;
       app.className = 'login';
       app.replaceChildren(h('div', { class: 'card' }, h('h1', null, 'No access'), h('p', null, errMsg(e)), h('button', { class: 'b pri full', onclick: () => api.signOut() }, 'Sign out')));
       return;
@@ -409,8 +421,9 @@ function loginScreen() {
     e.preventDefault();
     if (Date.now() < lockUntil) { err.textContent = 'Too many tries. Wait a moment and try again.'; return; }
     btn.disabled = true; err.textContent = '';
-    try { await api.signIn(email.value.trim(), pass.value); pass.value = ''; }
+    try { signingIn = true; await api.signIn(email.value.trim(), pass.value); pass.value = ''; }
     catch (x) {
+      signingIn = false;
       fails++; if (fails >= 5) { lockUntil = Date.now() + 60000 * Math.min(10, fails - 4); }
       const c = String(x && (x.code || x.message));
       err.textContent = /too-many-requests/.test(c) ? 'Too many tries. Wait a few minutes and try again.' : /network/.test(c) ? 'No internet connection.' : 'Email or password is wrong.';
@@ -790,13 +803,14 @@ function siteEditor(name, widgets, build, norm, sides = []) {
   btn.addEventListener('click', async () => {
     btn.disabled = true; btn.textContent = 'Saving…';
     const v = {}; widgets.forEach(w => w.fields.forEach(([k, f]) => { v[k] = f.get(); }));
-    const added = [], fin = [];
+    let added = []; const fin = [], inUse = list => { const s = new Set(list); added = added.filter(m => !s.has(m)); };   // a photo that is saved on the site is never removed if a later step fails
     try {
       const imgKeys = []; widgets.forEach(w => w.fields.forEach(([k, f]) => { if (f.isImg) imgKeys.push(k); }));
       for (const k of imgKeys) { const c = await commitImages(v[k]); added.push(...c.added); fin.push(c.done); v[k] = c.list; }
       const doc = siteDoc(name, norm(build(v)));
       if (name === 'rescue') await api.batch([{ col: 'items', id: RESCUE_ID, data: itemDoc(rescueToItem(doc)) }]); else await api.saveSite(name, doc);
-      for (const x of sides) { const next = x.norm(x.of(v)), had = mediaIds(D[x.key].images), keep = new Set(mediaIds(next.images)); await api.batch([{ col: 'items', id: x.id, data: itemDoc(x.item(next)) }]); D[x.key] = next; await dropMedia(had.filter(m => !keep.has(m))); }
+      inUse(allMedia(name, doc));
+      for (const x of sides) { const next = x.norm(x.of(v)), had = mediaIds(D[x.key].images), keep = new Set(mediaIds(next.images)); await api.batch([{ col: 'items', id: x.id, data: itemDoc(x.item(next)) }]); inUse(mediaIds(next.images)); D[x.key] = next; await dropMedia(had.filter(m => !keep.has(m))); }
       const before = allMedia(name, orig), after = new Set(allMedia(name, doc));
       await dropMedia(before.filter(m => !after.has(m))); fin.forEach(f => f());
       D[name] = orig = norm(doc); markClean(); toast('Saved. The website now shows the changes.');
@@ -1069,7 +1083,7 @@ function pAccount() {
     api.mode === 'firebase' ? h('button', { class: 'b ghost', onclick: async () => { try { await api.resetPassword(user.email); toast('Password reset email sent to ' + user.email); } catch (e) { toast(errMsg(e), true); } } }, 'Change password by email') : null,
     h('button', { class: 'b pri', onclick: () => api.signOut() }, 'Sign out'))]));
   g.append(wd('Safety', h('ul', { class: 'steps' },
-    h('li', null, 'You are signed out when you close the browser tab, or after 30 minutes without activity.'),
+    h('li', null, 'You are signed out after 30 minutes without activity, and when you close the browser tab. On a shared computer always press Sign out.'),
     h('li', null, 'Only the owner account listed in the Firestore rules can change the website.'),
     h('li', null, 'Never share your password. Kawya Group staff will never ask for it.')), '', .05));
   g.append(aiSettings());

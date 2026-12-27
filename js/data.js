@@ -2,9 +2,11 @@
 // - Firebase Firestore when js/firebase-config.js is filled in.
 // - "demo" mode on localhost when Firebase is not set up (data kept in this browser only, for testing).
 // - Built-in defaults otherwise.
-import { FIREBASE_CONFIG } from './firebase-config.js?v=202612270948';
+import { FIREBASE_CONFIG } from './firebase-config.js?v=202612271059';
 
-export const FB_VERSION = '10.12.2';
+// The Firebase SDK is kept inside this site (js/vendor), so no code is loaded from other servers.
+export const FB_VERSION = '13.5.1';
+const sdk = n => import(`./vendor/firebase-${n}-${FB_VERSION}.js`);
 export const fbReady = () => !!FIREBASE_CONFIG.apiKey && !String(FIREBASE_CONFIG.apiKey).startsWith('PASTE');
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 export const MODE = fbReady() ? 'firebase' : (LOCAL ? 'demo' : 'static');
@@ -62,7 +64,7 @@ export const waHref = (v, text = '') => { const d = intlNumber(v); return d ? `h
 export function mailHref(v) { const e = str(v, 120).trim(); return /^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i.test(e) ? 'mailto:' + e : ''; }
 export function safeMapLink(u) {
   const s = str(u, 600).trim();
-  return /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]{2,8}\/maps)[\w\-./?=&%+@!:,~#]*$/i.test(s) ? s : '';
+  return /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.(com|lk|com\.[a-z]{2}|co\.[a-z]{2})\/maps)(?=[/?#]|$)[\w\-./?=&%+@!:,~#]*$/i.test(s) ? s : '';
 }
 export function mapEmbed(lat, lng) {
   const a = Number(lat), b = Number(lng);
@@ -258,10 +260,16 @@ export function normCover(o) {
   return { on: c.on !== false, strength: n >= 10 && n <= 100 ? n : 60, images: Array.isArray(c.images) ? c.images.slice(0, 1) : [{ t: COVER_PHOTO, m: '' }] };
 }
 export const coverToItem = c => ({ id: COVER_ID, name: 'Home page background', section: 'concrete', category: '', summary: '', description: '', specs: [], sls: false, badge: '', images: c.images, visible: true, featured: false, hire: c.on, order: c.strength, colors: [] });
-// Photos on the four cards of the home page. One special entry in "items" (id: hometiles); each photo's label says which card it is for.
+// Photos on the four cards of the home page. One special entry in "items" (id: hometiles); "summary" lists the cards in the order of the photos,
+// so the photos need no label of their own and can travel in groups (see packImgs). Older saves have the card name in each photo's label.
 export const TILES_ID = 'hometiles', TILE_KEYS = ['concrete', 'transport', 'hardware', 'sls'];
-export function normTiles(o) { const l = Array.isArray(o && o.images) ? o.images : []; return { images: TILE_KEYS.map(k => l.find(x => x && x.label === k)).filter(Boolean) }; }
-export const tilesToItem = t => ({ id: TILES_ID, name: 'Home page cards', section: 'concrete', category: '', summary: '', description: '', specs: [], sls: false, badge: '', images: t.images, visible: true, featured: false, hire: false, order: 0, colors: [] });
+export function normTiles(o) {
+  let l = Array.isArray(o && o.images) ? o.images : []; const keys = str(o && o.summary, 200).split(',').filter(k => TILE_KEYS.includes(k));
+  if (keys.length) l = l.slice(0, keys.length).map((x, i) => ({ ...x, label: keys[i] }));
+  return { images: TILE_KEYS.map(k => l.find(x => x && x.label === k)).filter(Boolean) };
+}
+const byKind = t => [...t.images].sort((a, b) => Number(a.c === true) - Number(b.c === true));
+export const tilesToItem = t => ({ id: TILES_ID, name: 'Home page cards', section: 'concrete', category: '', summary: byKind(t).map(o => o.label).join(), description: '', specs: [], sls: false, badge: '', images: byKind(t).map(o => ({ ...o, label: '' })), visible: true, featured: false, hire: false, order: 0, colors: [] });
 const coverFromItem = i => normCover(i && { on: i.hire, strength: i.order, images: i.images });
 // Gallery page. It also lives in "items", so the database rules stay the same.
 //   id "gallery": the page itself (name = title, summary = small line above it, description = intro, hire = shown on the website)
@@ -325,11 +333,11 @@ function demoRaw(includeHidden) {
 let fbP = null;
 export function firebase() {
   if (!fbP) {
-    const base = `https://www.gstatic.com/firebasejs/${FB_VERSION}/`;
-    fbP = Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js')]).then(([app, fs]) => {
+    fbP = Promise.all([sdk('app'), sdk('firestore')]).then(([app, fs]) => {
       const a = app.getApps().length ? app.getApp() : app.initializeApp(FIREBASE_CONFIG);
-      return { app: a, fs, db: fs.getFirestore(a), base };
+      return { app: a, fs, db: fs.getFirestore(a) };
     });
+    fbP.catch(() => { fbP = null; });   // a failed download is tried again next time
   }
   return fbP;
 }
@@ -419,10 +427,10 @@ export async function adminApi() {
     };
   }
   if (MODE !== 'firebase') return null;
-  const { app, fs, db, base } = await firebase();
-  const au = await import(base + 'firebase-auth.js');
-  const auth = au.getAuth(app);
-  await au.setPersistence(auth, au.browserSessionPersistence);
+  const { app, fs, db } = await firebase();
+  const au = await sdk('auth');
+  // Only what email + password needs: the sign-in is kept for this tab only, and no Google pop-up or iframe code is loaded.
+  const auth = au.initializeAuth(app, { persistence: au.browserSessionPersistence });
   return {
     mode: 'firebase',
     onUser(f) { au.onAuthStateChanged(auth, u => f(u ? { email: u.email, uid: u.uid } : null)); },

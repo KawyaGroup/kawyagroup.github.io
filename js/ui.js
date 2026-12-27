@@ -7,13 +7,18 @@ export function h(tag, attrs, ...kids) {
     else if (k === 'text') el.textContent = v;
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
     else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
-    else if (k === 'href') { if (/^(#|https:\/\/|tel:|mailto:)/.test(v)) el.setAttribute('href', v); }
+    else if (k === 'href') { if (/^(#|https:\/\/|tel:|mailto:|index\.html(#|$))/.test(v)) el.setAttribute('href', v); }
     else if (k === 'src') { if (/^(data:image\/|assets\/|https:\/\/www\.google\.com\/maps)/.test(v)) el.setAttribute('src', v); }
     else el.setAttribute(k, v === true ? '' : v);
   }
   for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   return el;
 }
+
+// The only place that turns text into markup. It is used for drawings written in this code, never for saved or typed text.
+// Browsers with Trusted Types block every other way (see the Content-Security-Policy in the pages).
+const TT = window.trustedTypes ? window.trustedTypes.createPolicy('kawya', { createHTML: s => s }) : null;
+export function draw(el, constantMarkup) { el.innerHTML = TT ? TT.createHTML(constantMarkup) : constantMarkup; return el; }
 
 // Static, trusted SVG icons (constants only, never user data).
 const P = {
@@ -39,6 +44,6 @@ const P = {
 export function icon(name) {
   const s = document.createElement('span');
   s.className = 'ico';
-  s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
+  draw(s, `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Object.hasOwn(P, name) ? P[name] : ''}</svg>`);
   return s;
 }
