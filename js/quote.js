@@ -1,7 +1,7 @@
 // Quotation list: visitors collect products, then send the whole list to the yard's WhatsApp.
 // The list stays in this browser only.
-import { str, HEX_RE, ID_RE, safeImg, waHref } from './data.js?v=202612270159';
-import { h, icon } from './ui.js?v=202612270159';
+import { str, HEX_RE, ID_RE, safeImg, waHref } from './data.js?v=202612270826';
+import { h, icon } from './ui.js?v=202612270826';
 
 const KEY = 'kawya-quote-v1', MAX = 60;
 const clean = r => (r && ID_RE.test(r.id || '') ? { id: r.id, name: str(r.name, 120), color: str(r.color, 30), hex: HEX_RE.test(r.hex || '') ? r.hex : '', pic: /^assets\//.test(r.pic || '') ? safeImg(r.pic) : '', qty: Math.min(99999, Math.max(1, Math.round(Number(r.qty)) || 1)), note: str(r.note, 200) } : null);
