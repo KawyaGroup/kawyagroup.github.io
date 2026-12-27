@@ -293,3 +293,30 @@ p { margin: 0; }
 .gf { display: grid; gap: 8px; align-content: start; min-width: 0; } .gf input, .gf textarea, .gf select { width: 100%; background: var(--w2); color: var(--txt); border: 1px solid transparent; border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 14px; } .gf textarea { resize: vertical; line-height: 1.45; } .gf input:focus, .gf textarea:focus, .gf select:focus { outline: 0; border-color: rgba(255,255,255,.4); }
 .gb { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; } .gb select { width: auto; flex: 1 1 120px; } .gb .acts { display: flex; gap: 5px; }
 @media (max-width: 760px) { .gl { grid-template-columns: minmax(0, 1fr); } .gr { grid-template-columns: 104px minmax(0, 1fr); gap: 10px; } .gth { min-height: 120px; max-height: 190px; } .gb .acts { flex-wrap: wrap; } }
+
+/* crop */
+.imgs .ti .cropb { position: absolute; top: 35px; right: 5px; width: 26px; height: 26px; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; display: grid; place-items: center; transition: transform .45s var(--spring); }
+.imgs .ti .cropb svg { width: 14px; height: 14px; } .imgs .ti .cropb:hover { transform: scale(1.1); } .imgs .ti .cropb::after { content: ''; position: absolute; inset: -3px -6px -3px -8px; }
+.modal.crop { width: min(860px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain; }
+.cstage { display: grid; place-items: center; min-height: 200px; margin: 16px 0 14px; }
+.cpic { position: relative; overflow: hidden; border-radius: 12px; background: repeating-conic-gradient(#3a3a40 0 25%, #2c2c31 0 50%) 0 0 / 20px 20px; touch-action: none; -webkit-user-select: none; user-select: none; }
+.cpic canvas { display: block; width: 100%; height: 100%; }
+.cframe { position: absolute; box-shadow: 0 0 0 9999px rgba(10,10,14,.6), inset 0 0 0 2px #fff; cursor: move; touch-action: none; outline: none; -webkit-touch-callout: none; }
+.cframe::before, .cframe::after { content: ''; position: absolute; pointer-events: none; opacity: .35; transition: opacity .2s; }
+.cframe::before { inset: 0 33.333%; border: solid #fff; border-width: 0 1px; } .cframe::after { inset: 33.333% 0; border: solid #fff; border-width: 1px 0; }
+.cframe.on::before, .cframe.on::after { opacity: .75; }
+.cframe:focus-visible { box-shadow: 0 0 0 9999px rgba(10,10,14,.6), inset 0 0 0 3px #fff; }
+.ch { position: absolute; width: 36px; height: 36px; z-index: 1; } .ch::before { content: ''; position: absolute; background: #fff; border-radius: 3px; box-shadow: 0 1px 4px rgba(0,0,0,.45); }
+.ch.nw, .ch.se { cursor: nwse-resize; } .ch.ne, .ch.sw { cursor: nesw-resize; } .ch.n, .ch.s { cursor: ns-resize; } .ch.e, .ch.w { cursor: ew-resize; }
+.ch.nw { left: 0; top: 0; } .ch.ne { right: 0; top: 0; } .ch.sw { left: 0; bottom: 0; } .ch.se { right: 0; bottom: 0; }
+.ch.nw::before, .ch.ne::before, .ch.sw::before, .ch.se::before { width: 14px; height: 14px; border-radius: 50%; }
+.ch.nw::before { left: 3px; top: 3px; } .ch.ne::before { right: 3px; top: 3px; } .ch.sw::before { left: 3px; bottom: 3px; } .ch.se::before { right: 3px; bottom: 3px; }
+.ch.n, .ch.s { left: 36px; right: 36px; width: auto; height: 22px; } .ch.e, .ch.w { top: 36px; bottom: 36px; height: auto; width: 22px; }
+.ch.n { top: 0; } .ch.s { bottom: 0; } .ch.e { right: 0; } .ch.w { left: 0; }
+.ch.n::before, .ch.s::before { left: 50%; width: 26px; height: 5px; margin-left: -13px; } .ch.e::before, .ch.w::before { top: 50%; width: 5px; height: 26px; margin-top: -13px; }
+.ch.n::before { top: 3px; } .ch.s::before { bottom: 3px; } .ch.e::before { right: 3px; } .ch.w::before { left: 3px; }
+.cbar { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; } .cbar .sp { flex: 1; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 99px; background: rgba(255,255,255,.09); color: var(--txt); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background .2s, color .2s; }
+.chip svg { width: 15px; height: 15px; } .chip small { font-size: 11px; font-weight: 500; opacity: .65; } .chip:hover { background: rgba(255,255,255,.16); } .chip[aria-pressed="true"] { background: #fff; color: #121212; }
+.modal .cinfo { margin: 12px 0 16px; font-size: 13px; min-height: 2.6em; } .modal .cinfo.warn { color: #F2C063; }
+@media (max-width: 760px) { .modal.crop { padding: 18px 16px; border-radius: 22px; } .cstage { margin: 12px 0; } .cbar .sp { display: none; } .chip { min-height: 40px; padding: 0 12px; font-size: 13px; } .modal.crop .acts .b { flex: 1; } }
