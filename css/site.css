@@ -1071,3 +1071,15 @@ product-3d { transition: opacity .25s; } product-3d.busy { opacity: .45; }
   .gwall { gap: 14px; padding-top: 26px; padding-bottom: 60px; } .gcol { gap: 22px; } .gpic { border-radius: 14px; } .gcard b { font-size: 15px; } .gcard span { font-size: 13px; line-height: 1.45; } .gcard figcaption { padding: 9px 2px 0; } .gtabs { margin-top: 22px; } .gtabs button { padding: 0 16px; font-size: 14px; }
   .gstage { padding: 78px 10px 12px; } .gstage img { height: auto; width: 100%; } .gcap { padding: 0 18px calc(84px + env(safe-area-inset-bottom)); } .gprev, .gnext { top: auto; bottom: calc(20px + env(safe-area-inset-bottom)); } .gprev { left: 18px; } .gnext { right: auto; left: 76px; }
 }
+/* Phone item cards: the round button sits in the top corner so the name gets the full width; pictures and names line up across a row. */
+@media (max-width: 760px) {
+  .pcard { padding: 12px 14px 16px; }
+  .pcard .pic { flex: none; padding: 26px 0 6px; min-height: 222px; }
+  .pcard .row { display: block; margin-top: 6px; }
+  .pcard h3 { font-size: 15px; line-height: 1.28; overflow-wrap: break-word; text-wrap: pretty; }
+  .pcard .sum { font-size: 12.5px; }
+  .pcard .qplus, .pcard .view { position: absolute; top: 10px; right: 10px; z-index: 2; }
+  .pcard .badges { right: 56px; }
+}
+/* A finger tap must not leave a card lifted out of line. */
+@media (hover: none) { .pcard:hover, .pcard:hover .pic img { transform: none; } }
